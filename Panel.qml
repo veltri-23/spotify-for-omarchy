@@ -1091,6 +1091,7 @@ Ui.Panel {
         radius: Style.cornerRadius
         source: root.tab === "now" && root.hasPlayer ? root.coverPath(root.artUrl) : ""
         strength: root.lightTheme ? 0.28 : 0.55
+        base: root.cardColor
       }
 
       ColumnLayout {

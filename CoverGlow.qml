@@ -11,6 +11,8 @@ Item {
   property url source: ""
   property real radius: Style.cornerRadius
   property real strength: 0.5
+  // The card's color: the glow fades into it, so it ends without an edge.
+  property color base: "black"
 
   Image {
     id: picture
@@ -30,11 +32,8 @@ Item {
     radius: glow.radius
     visible: false
     layer.enabled: true
-    gradient: Gradient {
-      GradientStop { position: 0; color: "white" }
-      GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.55) }
-      GradientStop { position: 0.8; color: "transparent" }
-    }
+    // Only rounds the top corners to the card's; the fade is painted below.
+    color: "white"
   }
 
   Item {
@@ -53,9 +52,22 @@ Item {
       brightness: -0.15
       maskEnabled: true
       maskSource: fade
-      // Without a spread the mask is all or nothing and the fade ends in a hard edge.
-      maskThresholdMin: 0
-      maskSpreadAtMin: 1
+      maskThresholdMin: 0.5
+      maskSpreadAtMin: 0.2
+    }
+  }
+
+  // Fade into the card by painting its color over the lower part. A painted
+  // gradient ends exactly on the card's color, where a fading mask left a
+  // visible line.
+  Rectangle {
+    anchors.fill: parent
+    radius: glow.radius
+    gradient: Gradient {
+      GradientStop { position: 0; color: Qt.alpha(glow.base, 0) }
+      GradientStop { position: 0.4; color: Qt.alpha(glow.base, 0.25) }
+      GradientStop { position: 0.75; color: Qt.alpha(glow.base, 0.8) }
+      GradientStop { position: 1; color: glow.base }
     }
   }
 }
