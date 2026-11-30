@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "omarchy.spotify",
   "name": "Spotify",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Omarchy",
   "description": "Spotify playback controls",
   "kinds": ["bar-widget"],
@@ -11,7 +11,7 @@
   },
   "barWidget": {
     "displayName": "Spotify",
-    "description": "Now playing and Spotify playback controls",
+    "description": "Album art, lyrics, volume, and Spotify track search",
     "category": "Media",
     "allowMultiple": false
   }

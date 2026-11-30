@@ -1,7 +1,10 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Mpris
 import qs.Commons
 import qs.Commons as Commons
@@ -54,6 +57,156 @@ Ui.Panel {
     onPressed: mouseButton => { if (mouseButton === Qt.LeftButton) root.toggle() }
   }
 
+  readonly property color foreground: bar?.foreground ?? Commons.Color.foreground
+  readonly property color surface: bar?.background ?? Commons.Color.background
+  readonly property color accent: "#1ed760"
+  readonly property string title: player?.trackTitle.slice(0, 160) ?? ""
+  readonly property string artist: player?.trackArtist.slice(0, 160) ?? ""
+  readonly property string album: player?.trackAlbum.slice(0, 160) ?? ""
+  readonly property string artUrl: player?.trackArtUrl ?? ""
+  readonly property string trackKey: JSON.stringify([title, artist, album])
+  property string tab: "now"
+  property string artwork: ""
+  property string lyrics: ""
+  property string lyricsStatus: ""
+  property string searchStatus: ""
+  property bool connected: false
+  property var tracks: []
+
+  onOpenedChanged: {
+    if (opened) fetchArtwork()
+    else tab = "now"
+  }
+  onArtUrlChanged: {
+    artwork = ""
+    fetchArtwork()
+  }
+  onTrackKeyChanged: {
+    lyrics = ""
+    lyricsStatus = ""
+  }
+
+  function togglePlayback() {
+    if (playing && player.canPause) player.pause()
+    else if (!playing && player?.canPlay) player.play()
+  }
+
+  function invoke(process, args) {
+    if (process.running) return
+    process.command = ["python3", Qt.resolvedUrl("spotify.py").toString().replace(/^file:\/\//, ""), ...args]
+    process.running = true
+  }
+
+  function fetchArtwork() {
+    if (opened && !artwork && /^https:\/\/i\.scdn\.co\/image\/[0-9a-f]{40}$/.test(artUrl) && !artProcess.running) {
+      artProcess.key = artUrl
+      invoke(artProcess, ["artwork", artUrl])
+    }
+  }
+
+  function changeVolume(amount) {
+    if (player?.volumeSupported) player.volume = Math.max(0, Math.min(1, amount))
+  }
+
+  function selectTab(name) {
+    tab = name
+    if (name === "search") api("status")
+  }
+
+  function fetchLyrics() {
+    if (!title || !artist || lyricsProcess.running) return
+    lyricsStatus = ""
+    lyricsProcess.key = trackKey
+    invoke(lyricsProcess, ["lyrics", title, artist, album, String(Math.round(player?.length ?? 0))])
+  }
+
+  function api(action, ...args) {
+    if (apiProcess.running) return
+    apiProcess.action = action
+    searchStatus = ""
+    if (action === "search") tracks = []
+    invoke(apiProcess, [action, ...args])
+  }
+
+  component Request: Process {
+    property string key: ""
+    signal completed(var result)
+    stdout: StdioCollector { id: collector }
+    onExited: function(code) {
+      let result = { error: "request_failed" }
+      if (code === 0) {
+        try { result = JSON.parse(collector.text) } catch (error) {}
+      }
+      completed(result)
+    }
+  }
+
+  Request {
+    id: artProcess
+    onCompleted: result => {
+      if (key === root.artUrl) root.artwork = result.image ?? ""
+      else Qt.callLater(root.fetchArtwork)
+    }
+  }
+
+  Request {
+    id: lyricsProcess
+    onCompleted: result => {
+      if (key !== root.trackKey) return
+      root.lyrics = result.lyrics ?? ""
+      root.lyricsStatus = result.error ?? ""
+    }
+  }
+
+  Request {
+    id: apiProcess
+    property string action: ""
+    onCompleted: result => {
+      if (result.error) {
+        if (result.error === "connect") root.connected = false
+        else root.searchStatus = result.error
+        return
+      }
+      switch (action) {
+      case "status": root.connected = result.connected; break
+      case "connect": root.connected = true; break
+      case "disconnect": root.connected = false; root.tracks = []; break
+      case "search":
+        root.tracks = result.tracks
+        if (!root.tracks.length) root.searchStatus = "no_results"
+        break
+      case "play": root.tab = "now"; break
+      }
+    }
+  }
+
+  component Copy: Text {
+    textFormat: Text.PlainText
+    elide: Text.ElideRight
+    color: root.foreground
+    font.family: root.bar?.fontFamily ?? Style.font.family
+    font.pixelSize: Style.font.body
+  }
+
+  component Action: Ui.Button {
+    focusable: true
+  }
+
+  component Entry: Controls.TextField {
+    color: root.foreground
+    placeholderTextColor: Qt.alpha(root.foreground, 0.65)
+    selectionColor: root.accent
+    selectedTextColor: "#101010"
+    font.family: root.bar?.fontFamily ?? Style.font.family
+    font.pixelSize: Style.font.body
+    implicitHeight: Style.space(36)
+    background: Rectangle {
+      radius: Style.space(6)
+      color: Qt.alpha(root.foreground, 0.07)
+      border.color: parent.activeFocus ? root.accent : Qt.alpha(root.foreground, 0.2)
+    }
+  }
+
   Ui.KeyboardPanel {
     id: panel
     anchorItem: button
@@ -61,112 +214,360 @@ Ui.Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(320))
+    contentWidth: panel.fittedContentWidth(Style.space(460))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
-    content: Ui.PanelKeyCatcher {
-      id: keys
+    content: Item {
+      id: content
       anchors.fill: parent
       implicitHeight: column.implicitHeight
-      property int selection: 1
-      readonly property var controls: [previousButton, playButton, nextButton]
-
-      onMoveRequested: function(dx, dy) {
-        const step = dx || dy
-        for (let offset = 1; offset < controls.length; offset++) {
-          const index = (selection + step * offset + controls.length) % controls.length
-          if (controls[index].enabled) {
-            selection = index
-            return
-          }
+      focus: true
+      Keys.onEscapePressed: root.close()
+      Keys.onReturnPressed: {
+        if (root.tab === "now") root.togglePlayback()
+        else if (root.tab === "lyrics" && !root.lyrics) root.fetchLyrics()
+      }
+      Keys.onPressed: event => {
+        if (event.modifiers !== Qt.AltModifier) return
+        switch (event.key) {
+        case Qt.Key_Up: root.changeVolume((root.player?.volume ?? 0) + 0.05); break
+        case Qt.Key_Down: root.changeVolume((root.player?.volume ?? 0) - 0.05); break
+        default: return
         }
+        content.forceActiveFocus()
+        event.accepted = true
       }
-      onActivateRequested: {
-        if (!root.player)
-          root.openSpotify()
-        else if (controls[selection].enabled)
-          controls[selection].clicked()
-      }
-      onCloseRequested: root.close()
-      onTabRequested: direction => root.switchPanel(direction)
+      Keys.onSpacePressed: if (root.tab === "now") root.togglePlayback()
 
-      Column {
+      ColumnLayout {
         id: column
         width: parent.width
-        spacing: Style.space(10)
+        spacing: Style.space(14)
 
-        component Label: Text {
-          width: parent.width
-          textFormat: Text.PlainText
-          elide: Text.ElideRight
-          color: root.bar.foreground
-          font.family: root.bar.fontFamily
-          font.pixelSize: Style.font.body
-        }
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: Style.space(8)
 
-        Label {
-          text: root.brand
-          font.bold: true
-          font.pixelSize: Style.font.subtitle
-        }
-
-        Label {
-          text: root.player ? root.player.trackTitle.slice(0, 512) || strings.t("idle") : strings.t("closed")
-        }
-
-        Label {
-          text: root.player?.trackArtist.slice(0, 512) ?? ""
-          visible: text !== ""
-          opacity: 0.75
-        }
-
-        Row {
-          anchors.horizontalCenter: parent.horizontalCenter
-          spacing: Style.space(6)
-          visible: !!root.player
-          LayoutMirroring.enabled: false
-          LayoutMirroring.childrenInherit: true
-
-          Ui.Button {
-            id: previousButton
-            iconText: "󰒮"
-            tooltipText: strings.t("previous")
-            enabled: !!root.player?.canGoPrevious
-            hasCursor: enabled && keys.selection === 0
-            onClicked: root.player?.previous()
+          Copy {
+            text: "󰓇"
+            color: root.accent
+            font.pixelSize: Style.font.iconLarge
           }
+          Copy {
+            text: root.brand
+            font.bold: true
+            Layout.fillWidth: true
+          }
+          Action {
+            text: strings.t("now")
+            accent: root.accent
+            selected: root.tab === "now"
+            onClicked: root.selectTab("now")
+          }
+          Action {
+            text: strings.t("lyrics")
+            accent: root.accent
+            selected: root.tab === "lyrics"
+            onClicked: root.selectTab("lyrics")
+          }
+          Action {
+            text: strings.t("search")
+            accent: root.accent
+            selected: root.tab === "search"
+            onClicked: root.selectTab("search")
+          }
+        }
 
-          Ui.Button {
-            id: playButton
-            iconText: root.playing ? "󰏤" : "󰐊"
-            tooltipText: strings.t(root.playing ? "pause" : "play")
-            enabled: root.playing ? !!root.player?.canPause : !!root.player?.canPlay
-            hasCursor: enabled && keys.selection === 1
-            onClicked: {
-              if (root.playing)
-                root.player?.pause()
-              else
-                root.player?.play()
+        ColumnLayout {
+          visible: root.tab === "now"
+          Layout.fillWidth: true
+          spacing: Style.space(14)
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(16)
+
+            Rectangle {
+              Layout.preferredWidth: Style.space(102)
+              Layout.preferredHeight: width
+              color: Qt.alpha(root.foreground, 0.09)
+
+              Copy {
+                anchors.centerIn: parent
+                visible: cover.status !== Image.Ready
+                text: "󰝚"
+                color: Qt.alpha(root.foreground, 0.5)
+                font.pixelSize: Style.font.displayLarge
+              }
+              Image {
+                id: cover
+                anchors.fill: parent
+                source: root.artwork
+                sourceSize.width: Style.space(204)
+                sourceSize.height: Style.space(204)
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                cache: false
+              }
+            }
+
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(5)
+
+              Copy {
+                Layout.fillWidth: true
+                text: strings.t(root.playing ? "playing" : "now")
+                color: root.accent
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+              Copy {
+                Layout.fillWidth: true
+                text: root.player ? root.title || strings.t("idle") : strings.t("closed")
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                font.pixelSize: Style.font.title
+                font.bold: true
+              }
+              Copy {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: root.artist
+              }
+              Copy {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: root.album
+                opacity: 0.68
+                font.pixelSize: Style.font.caption
+              }
             }
           }
 
-          Ui.Button {
-            id: nextButton
-            iconText: "󰒭"
-            tooltipText: strings.t("next")
-            enabled: !!root.player?.canGoNext
-            hasCursor: enabled && keys.selection === 2
-            onClicked: root.player?.next()
+          RowLayout {
+            visible: !!root.player
+            Layout.alignment: Qt.AlignHCenter
+            spacing: Style.space(8)
+            LayoutMirroring.enabled: false
+            LayoutMirroring.childrenInherit: true
+
+            Action {
+              iconText: "󰒮"
+              tooltipText: strings.t("previous")
+              enabled: !!root.player?.canGoPrevious
+              onClicked: root.player?.previous()
+            }
+            Action {
+              iconText: root.playing ? "󰏤" : "󰐊"
+              text: strings.t(root.playing ? "pause" : "play")
+              accent: root.accent
+              selected: true
+              enabled: root.playing ? !!root.player?.canPause : !!root.player?.canPlay
+              onClicked: root.togglePlayback()
+            }
+            Action {
+              iconText: "󰒭"
+              tooltipText: strings.t("next")
+              enabled: !!root.player?.canGoNext
+              onClicked: root.player?.next()
+            }
+          }
+
+          Ui.PanelSeparator { Layout.fillWidth: true; visible: !!root.player?.volumeSupported }
+
+          RowLayout {
+            visible: !!root.player?.volumeSupported
+            Layout.fillWidth: true
+            spacing: Style.space(8)
+            Copy { text: strings.t("volume"); font.pixelSize: Style.font.bodySmall }
+            Ui.PanelSlider {
+              id: volume
+              Layout.fillWidth: true
+              bar: root.bar
+              fillColor: root.accent
+              value: Math.min(1, root.player?.volume ?? 0)
+              activeFocusOnTab: true
+              Accessible.name: strings.t("volume")
+              Accessible.role: Accessible.Slider
+              Keys.onLeftPressed: root.changeVolume(value - step)
+              Keys.onRightPressed: root.changeVolume(value + step)
+              onMoved: amount => root.changeVolume(amount)
+            }
+            Copy {
+              Layout.minimumWidth: Style.space(38)
+              horizontalAlignment: Text.AlignRight
+              text: strings.t("percent").arg(Commons.I18n.formatNumber(Math.round(volume.liveValue * 100)))
+              font.pixelSize: Style.font.bodySmall
+            }
+          }
+
+          Action {
+            visible: !root.player
+            Layout.alignment: Qt.AlignHCenter
+            text: strings.t("open")
+            onClicked: root.openSpotify()
           }
         }
 
-        Ui.Button {
-          visible: !root.player
-          text: strings.t("open")
-          hasCursor: true
-          onClicked: root.openSpotify()
+        ColumnLayout {
+          visible: root.tab === "lyrics"
+          Layout.fillWidth: true
+          spacing: Style.space(8)
+
+          Copy {
+            Layout.fillWidth: true
+            text: root.title || strings.t("idle")
+            font.bold: true
+          }
+          Copy {
+            Layout.fillWidth: true
+            visible: !root.lyrics
+            wrapMode: Text.Wrap
+            opacity: 0.72
+            text: lyricsProcess.running ? strings.t("loading")
+              : root.lyricsStatus ? strings.t(root.lyricsStatus) : strings.t("lyrics_source")
+          }
+          Action {
+            visible: !root.lyrics
+            text: strings.t("load_lyrics")
+            enabled: !!root.title && !!root.artist && !lyricsProcess.running
+            onClicked: root.fetchLyrics()
+          }
+          Controls.ScrollView {
+            visible: !!root.lyrics
+            Layout.fillWidth: true
+            Layout.preferredHeight: Style.space(245)
+            contentWidth: availableWidth
+            clip: true
+
+            Copy {
+              width: parent?.width ?? 0
+              text: root.lyrics
+              wrapMode: Text.Wrap
+              lineHeight: 1.35
+              elide: Text.ElideNone
+            }
+          }
+        }
+
+        ColumnLayout {
+          visible: root.tab === "search"
+          Layout.fillWidth: true
+          spacing: Style.space(8)
+
+          Copy {
+            Layout.fillWidth: true
+            visible: !root.connected
+            wrapMode: Text.Wrap
+            opacity: 0.72
+            text: strings.t("search_setup")
+          }
+          RowLayout {
+            Layout.fillWidth: true
+            visible: !root.connected
+            Entry {
+              id: client
+              Layout.fillWidth: true
+              placeholderText: strings.t("client_id")
+              maximumLength: 32
+              onAccepted: if (text.length === 32) root.api("connect", text.trim())
+            }
+            Action {
+              text: strings.t("sign_in")
+              accent: root.accent
+              selected: true
+              enabled: client.text.length === 32 && !apiProcess.running
+              onClicked: root.api("connect", client.text.trim())
+            }
+          }
+          Action {
+            visible: !root.connected
+            text: strings.t("developer_dashboard")
+            onClicked: Quickshell.execDetached(["xdg-open", "https://developer.spotify.com/dashboard"])
+          }
+          Copy {
+            Layout.fillWidth: true
+            visible: !root.connected
+            font.pixelSize: Style.font.caption
+            text: strings.t("callback").arg(root.redirect)
+          }
+          RowLayout {
+            Layout.fillWidth: true
+            visible: root.connected
+            Entry {
+              id: query
+              Layout.fillWidth: true
+              placeholderText: strings.t("query")
+              maximumLength: 160
+              onAccepted: if (text.trim()) root.api("search", text.trim())
+            }
+            Action {
+              text: strings.t("search")
+              accent: root.accent
+              selected: true
+              enabled: !!query.text.trim() && !apiProcess.running
+              onClicked: root.api("search", query.text.trim())
+            }
+          }
+
+          Copy {
+            Layout.fillWidth: true
+            visible: text !== ""
+            wrapMode: Text.Wrap
+            text: apiProcess.running && apiProcess.action === "connect" ? strings.t("finish_browser")
+              : apiProcess.running && apiProcess.action !== "status" ? strings.t("loading")
+              : root.searchStatus ? strings.t(root.searchStatus) : ""
+          }
+
+          Repeater {
+            model: root.tracks
+            delegate: Rectangle {
+              id: resultRow
+              required property var modelData
+              Layout.fillWidth: true
+              Layout.preferredHeight: Style.space(46)
+              radius: Style.space(5)
+              color: Qt.alpha(root.foreground, 0.07)
+
+              RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Style.space(10)
+                anchors.rightMargin: Style.space(6)
+                ColumnLayout {
+                  Layout.fillWidth: true
+                  spacing: Style.space(2)
+                  Copy { Layout.fillWidth: true; text: resultRow.modelData.title; font.bold: true }
+                  Copy { Layout.fillWidth: true; text: resultRow.modelData.artist; opacity: 0.7; font.pixelSize: Style.font.caption }
+                }
+                Action {
+                  text: strings.t("play")
+                  iconText: "󰐊"
+                  enabled: !apiProcess.running
+                  onClicked: root.api("play", resultRow.modelData.id)
+                }
+              }
+            }
+          }
+          RowLayout {
+            visible: root.connected
+            Layout.fillWidth: true
+            Copy {
+              Layout.fillWidth: true
+              opacity: 0.65
+              font.pixelSize: Style.font.caption
+              text: strings.t("active_device")
+            }
+            Action {
+              text: strings.t("disconnect")
+              enabled: !apiProcess.running
+              onClicked: root.api("disconnect")
+            }
+          }
         }
       }
     }
   }
+
+  readonly property string redirect: "http://127.0.0.1:48153/callback"
 }
