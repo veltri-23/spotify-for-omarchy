@@ -809,7 +809,7 @@ Ui.Panel {
 
   // Quickshell interpolates MPRIS time locally. Read it only while visible.
   Timer {
-    interval: root.followTime && root.hasLyrics ? 80 : 250
+    interval: root.followTime && root.hasLyrics ? 80 : 1000
     repeat: true
     running: root.opened && root.tab === "now" && root.playing && (root.showPosition || root.followTime)
     onTriggered: {
@@ -1030,7 +1030,9 @@ Ui.Panel {
               Layout.fillWidth: true
               bar: root.bar
               fillColor: root.accent
-              value: root.position
+              // Whole seconds: each change restarts the slider's slide animation and
+              // repaints the illustrated rail, which kept the panel animating constantly.
+              value: Math.floor(root.position)
               maximum: root.duration
               step: 5
               preset: root.progressStyle
