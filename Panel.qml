@@ -959,7 +959,12 @@ Ui.Panel {
         if (root.tab !== "now" && root.tab !== "styles" && (event.modifiers & ~Qt.ShiftModifier) === 0) {
           const down = event.key === Qt.Key_Down
           if ((down || event.key === Qt.Key_Up) && event.modifiers === Qt.NoModifier) {
-            if (catalog.moveResult(down ? 1 : -1)) event.accepted = true
+            if (catalog.moveResult(down ? 1 : -1)) {
+              // Enter must reach the highlighted row, not a filter chip or
+              // button that kept focus from an earlier click.
+              content.forceActiveFocus()
+              event.accepted = true
+            }
             return
           }
           if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)

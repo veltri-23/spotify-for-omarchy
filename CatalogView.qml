@@ -444,6 +444,8 @@ ColumnLayout {
                 text: result.item.album && view.ui.detail?.kind !== "album"
                   ? view.ui.tr("credit_album").arg(result.item.subtitle).arg(result.item.album)
                   : result.item.subtitle
+                // Shorten a long artist list in the middle so the album stays readable.
+                elide: result.item.album ? Text.ElideMiddle : Text.ElideRight
                 visible: text !== ""
                 opacity: 0.68
               }
