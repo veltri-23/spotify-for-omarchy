@@ -1217,8 +1217,10 @@ Ui.Panel {
                 font.bold: true
               }
               Action {
+                // Retrying can't help a track LRCLIB has no lyrics for.
                 visible: root.lyricsVisible && !root.hasLyrics && !lyricsProcess.running
-                text: strings.t("load_lyrics")
+                  && root.lyricsStatus !== "no_lyrics"
+                text: strings.t(root.lyricsStatus ? "try_again" : "load_lyrics")
                 enabled: !lyricsProcess.running
                 onClicked: root.loadLyrics()
               }
@@ -1231,6 +1233,9 @@ Ui.Panel {
             Copy {
               Layout.fillWidth: true
               visible: root.lyricsVisible && !root.hasLyrics
+              // Hold the lyrics' space while they load so the panel doesn't jump.
+              Layout.preferredHeight: lyricsProcess.running ? lyricView.Layout.preferredHeight : implicitHeight
+              verticalAlignment: Text.AlignTop
               wrapMode: Text.Wrap
               opacity: 0.72
               font.pixelSize: Style.font.caption
