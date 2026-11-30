@@ -1,0 +1,91 @@
+"""Backend tests: run spotify.py against a fake Spotify API, no network or account."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+import unittest
+
+sys.dont_write_bytecode = True
+STATE = tempfile.mkdtemp(prefix="spotify-panel-test-")
+os.environ["XDG_STATE_HOME"] = STATE
+os.environ["XDG_CACHE_HOME"] = STATE
+spec = importlib.util.spec_from_file_location("spotify", Path(__file__).parents[1] / "spotify.py")
+spotify = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(spotify)
+
+DEVICE = "0123456789abcdef0123456789abcdef01234567"
+TRACK = "53pabicUMt71nzAQ8kw7uF"
+
+
+class FakeSpotify:
+  """Answers by (method, path prefix); records every call."""
+
+  def __init__(self):
+    self.routes = []
+    self.calls = []
+
+  def on(self, method, prefix, content=b"", kind="application/json"):
+    if isinstance(content, (dict, list)):
+      content = json.dumps(content).encode()
+    self.routes.insert(0, (method, prefix, content, kind))
+
+  def __call__(self, url, *, form=None, token=None, body=None, method=None, **_):
+    verb = method or ("PUT" if body is not None else "POST" if form is not None else "GET")
+    path = url.replace(spotify.API, "")
+    self.calls.append((verb, path.split("?")[0], body))
+    for route_method, prefix, content, kind in self.routes:
+      if route_method == verb and path.startswith(prefix):
+        if isinstance(content, Exception):
+          raise content
+        return content, kind
+    raise AssertionError(f"unexpected request {verb} {path}")
+
+
+def run(*argv):
+  """The same error mapping the command line applies."""
+  try:
+    return spotify.main(*argv)
+  except spotify.PanelError as error:
+    return {"error": str(error)}
+  except spotify.HTTPError as error:
+    return {"error": spotify.http_error_key(error)}
+  except (OSError, spotify.URLError, ValueError, TypeError, KeyError, AttributeError):
+    return {"error": "request_failed"}
+
+
+class BackendTest(unittest.TestCase):
+  def setUp(self):
+    spotify.STATE_DIR.mkdir(parents=True, exist_ok=True)
+    spotify.SESSION.write_text(json.dumps({
+      "client_id": "0" * 32, "access_token": "a", "refresh_token": "r",
+      "expires": time.time() + 3600, "scope": " ".join(sorted(spotify.SCOPES))}))
+    self.api = FakeSpotify()
+    self.original = spotify.request
+    spotify.request = self.api
+
+  def tearDown(self):
+    spotify.request = self.original
+
+  def test_writes_succeed_whatever_body_spotify_returns(self):
+    actions = [
+      ("player_setting", "shuffle", "true"), ("player_setting", "repeat", "track"),
+      ("remote_action", "next", DEVICE), ("remote_action", "volume", DEVICE, "40"),
+      ("enqueue", "track", TRACK), ("transfer", DEVICE), ("save_track", TRACK, "true"),
+    ]
+    for content, kind in ((b"", "text/plain"), (b"OK", "text/plain"), (b"{}", "application/json")):
+      for verb in ("PUT", "POST", "DELETE"):
+        self.api.on(verb, "/me/", content, kind)
+      for action in actions:
+        with self.subTest(body=content, action=action[0]):
+          self.assertNotIn("error", run(*action) or {})
+
+  def test_reads_still_require_json(self):
+    self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
+    self.assertEqual(run("library", "track", "0"), {"error": "request_failed"})
+
+
+if __name__ == "__main__":
+  unittest.main()

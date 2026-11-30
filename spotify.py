@@ -217,15 +217,22 @@ def reconnect():
 
 
 
-def spotify(path, params=None, *, expect_json=True, **options):
+def spotify(path, params=None, **options):
   url = API + path
   if params:
     url += "?" + urlencode(params)
-  token = access_token()
-  if expect_json:
-    return json_request(url, token=token, **options)
-  request(url, token=token, **options)
-  return {}
+  content, _ = request(url, token=access_token(), **options)
+  if not content:
+    return {}
+  writing = (options.get("method") or ("PUT" if options.get("body") is not None else "GET")) != "GET"
+  try:
+    return json.loads(content)
+  except ValueError:
+    # A successful write may answer with an empty or plain-text body; only
+    # reads need the JSON they asked for.
+    if writing:
+      return {}
+    raise
 
 
 def spotify_id(value):
@@ -444,7 +451,7 @@ def toggle_setting(kind, state):
   valid = {"shuffle": ("true", "false"), "repeat": ("off", "context", "track")}
   if kind not in valid or state not in valid[kind]:
     raise PanelError("request_failed")
-  return spotify(f"/me/player/{kind}", {"state": state}, method="PUT", expect_json=False)
+  return spotify(f"/me/player/{kind}", {"state": state}, method="PUT")
 
 
 def item_uri(kind, identifier):
@@ -869,14 +876,17 @@ def main(action, *args):
   return actions[action](*args)
 
 
+def http_error_key(error):
+  return {401: "connect", 403: "spotify_denied", 404: "no_device", 429: "rate_limited"}.get(error.code, "request_failed")
+
+
 if __name__ == "__main__":
   try:
     output = main(*sys.argv[1:])
   except PanelError as error:
     output = {"error": str(error)}
   except HTTPError as error:
-    key = {401: "connect", 403: "spotify_denied", 404: "no_device", 429: "rate_limited"}.get(error.code, "request_failed")
-    output = {"error": key}
+    output = {"error": http_error_key(error)}
   except (OSError, URLError, ValueError, TypeError, KeyError, AttributeError):
     output = {"error": "request_failed"}
   if output is not None:
