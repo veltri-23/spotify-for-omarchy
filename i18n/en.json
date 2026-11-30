@@ -11,7 +11,7 @@
   "volume": "Spotify volume",
   "percent": "%1%",
   "lyrics": "Lyrics",
-  "lyrics_source": "Load from LRCLIB and follow new tracks while Lyrics is open.",
+  "lyrics_source": "Load from LRCLIB and follow new tracks while this panel is open.",
   "load_lyrics": "Load lyrics",
   "no_lyrics": "Lyrics are unavailable for this track.",
   "loading": "Loading…",
