@@ -49,12 +49,8 @@ def run(*argv):
   """The same error mapping the command line applies."""
   try:
     return spotify.main(*argv)
-  except spotify.PanelError as error:
-    return {"error": str(error)}
-  except spotify.HTTPError as error:
-    return {"error": spotify.http_error_key(error)}
-  except (OSError, spotify.URLError, ValueError, TypeError, KeyError, AttributeError):
-    return {"error": "request_failed"}
+  except (spotify.PanelError, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+    return {"error": spotify.error_key(error)}
 
 
 class BackendTest(unittest.TestCase):
@@ -117,6 +113,20 @@ class BackendTest(unittest.TestCase):
     item = {"type": "playlist", "id": "1" * 22, "name": "Hype", "images": [{"url": mosaic, "width": 60}]}
     self.assertEqual(spotify.row(item)["image"], mosaic)
     self.assertFalse(spotify.valid_image("https://example.com/image/" + "a" * 40))
+
+  def test_offline_is_reported_as_offline(self):
+    self.api.on("GET", "/me/tracks", spotify.URLError(OSError("Network is unreachable")))
+    self.assertEqual(run("library", "track", "0"), {"error": "offline"})
+
+  def test_second_copy_in_a_playlist_starts_at_its_own_position(self):
+    playlist = "3" * 22
+    copy = {"type": "track", "id": TRACK, "name": "Song", "album": {"name": "Deluxe"}}
+    self.api.on("GET", "/playlists/", {"items": [{"item": copy}, {"item": copy}], "next": None})
+    rows = run("browse", "playlist", playlist, "0")["rows"]
+    self.assertEqual([(row["position"], row["album"]) for row in rows], [(0, "Deluxe"), (1, "Deluxe")])
+    self.api.on("PUT", "/me/player/play", b"", "text/plain")
+    run("play", "track", TRACK, "0", "playlist", playlist, "1")
+    self.assertEqual(self.api.calls[-1][2]["offset"], {"position": 1})
 
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")

@@ -311,6 +311,8 @@ def row(item, kind=""):
     "image": image, "resume": progress if type(progress) is int and 0 < progress <= 24 * 3600000 else 0,
     "url": f"https://open.spotify.com/{kind}/{identifier}",
     "playable": item.get("is_playable") is not False,
+    # Tells apart versions of one song that share a title and artist.
+    "album": clean(album.get("name")) if kind == "track" else "",
   }
 
 
@@ -361,13 +363,15 @@ def browse(kind, identifier, offset="0", mode=""):
         raise PanelError("playlist_limited") from error
       raise
     result = page_result(data, lambda item: (item or {}).get("item") or (item or {}).get("track"), offset=start)
+    # A playlist can hold the same track twice; its position names the copy.
+    indexed = []
+    for index, wrapper in enumerate((data.get("items") or [])[:PAGE], start):
+      item = row((wrapper or {}).get("item") or (wrapper or {}).get("track"))
+      if item:
+        indexed.append({**item, "position": index, **({"playlistIndex": index} if mode == "edit" else {})})
+    result["rows"] = indexed
     if mode == "edit":
-      indexed = []
-      for index, wrapper in enumerate((data.get("items") or [])[:PAGE], start):
-        item = row((wrapper or {}).get("item") or (wrapper or {}).get("track"))
-        if item:
-          indexed.append({**item, "playlistIndex": index})
-      result.update(rows=indexed, snapshot=meta.get("snapshot_id", ""),
+      result.update(snapshot=meta.get("snapshot_id", ""),
                     total=data.get("total") if type(data.get("total")) is int else start + len(indexed))
     return result
   if kind == "album":
@@ -385,7 +389,7 @@ def queue():
   return {"rows": [item for item in items if item], "current": row(data.get("currently_playing"))}
 
 
-def play(kind, identifier, resume="0", context_kind="", context_id=""):
+def play(kind, identifier, resume="0", context_kind="", context_id="", position=""):
   identifier = spotify_id(identifier)
   uri = f"spotify:{kind}:{identifier}"
   if kind in ("playlist", "album"):
@@ -393,7 +397,8 @@ def play(kind, identifier, resume="0", context_kind="", context_id=""):
   elif kind in ("track", "episode"):
     if kind == "track" and context_kind in ("album", "playlist"):
       context = spotify_id(context_id)
-      body = {"context_uri": f"spotify:{context_kind}:{context}", "offset": {"uri": uri}}
+      offset = {"position": int(position)} if re.fullmatch(r"\d{1,5}", position) else {"uri": uri}
+      body = {"context_uri": f"spotify:{context_kind}:{context}", "offset": offset}
     elif kind == "track" and context_kind == "collection":
       # Liked Songs as a whole, so Next, Shuffle, and Repeat cover the full
       # library and Spotify keeps the listener's Shuffle setting.
@@ -466,9 +471,11 @@ def player_state():
   return {
     "shuffle": bool(data.get("shuffle_state")), "repeat": repeat if repeat in ("off", "context", "track") else "off",
     "device": {"id": identifier if isinstance(identifier, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", identifier) else "",
-               "title": name, "local": local, "restricted": bool(device.get("is_restricted")),
+               "title": name, "local": local, "kind": clean(device.get("type")),
+               "restricted": bool(device.get("is_restricted")),
                "hasVolume": bool(device.get("supports_volume", type(device.get("volume_percent")) is int)), "volume": number(device.get("volume_percent"), 100)},
     "current": current, "album": clean((item.get("album") or {}).get("name")),
+    "itemType": data.get("currently_playing_type") if data.get("currently_playing_type") in ("track", "episode", "ad") else "",
     "albumArtist": ", ".join(clean(artist.get("name")) for artist in ((item.get("album") or {}).get("artists") or [])[:4]
                               if isinstance(artist, dict)),
     "playing": bool(data.get("is_playing")), "duration": number(item.get("duration_ms"), 24 * 3600000),
@@ -920,14 +927,20 @@ def http_error_key(error):
   return {401: "connect", 403: "spotify_denied", 404: "no_device", 429: "rate_limited"}.get(error.code, "request_failed")
 
 
+def error_key(error):
+  if isinstance(error, PanelError):
+    return str(error)
+  if isinstance(error, HTTPError):
+    return http_error_key(error)
+  if isinstance(error, (URLError, TimeoutError, ConnectionError)):
+    return "offline"
+  return "request_failed"
+
+
 if __name__ == "__main__":
   try:
     output = main(*sys.argv[1:])
-  except PanelError as error:
-    output = {"error": str(error)}
-  except HTTPError as error:
-    output = {"error": http_error_key(error)}
-  except (OSError, URLError, ValueError, TypeError, KeyError, AttributeError):
-    output = {"error": "request_failed"}
+  except (PanelError, OSError, URLError, ValueError, TypeError, KeyError, AttributeError) as error:
+    output = {"error": error_key(error)}
   if output is not None:
     print(json.dumps(output, ensure_ascii=True))
