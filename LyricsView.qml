@@ -34,8 +34,27 @@ ListView {
   boundsBehavior: Flickable.StopAtBounds
   spacing: Style.space(5)
 
-  function centerLine() {
-    if (following && currentIndex >= 0 && !pointer.hovered) positionViewAtIndex(currentIndex, ListView.Center)
+  function centerLine(animate = true) {
+    if (!following || currentIndex < 0 || pointer.hovered) return
+    // Measure where the line belongs, then glide there from where we are.
+    const from = contentY
+    positionViewAtIndex(currentIndex, ListView.Center)
+    const to = contentY
+    scroller.stop()
+    if (!animate || Math.abs(to - from) < 1) return
+    contentY = from
+    scroller.from = from
+    scroller.to = to
+    scroller.start()
+  }
+
+  NumberAnimation {
+    id: scroller
+    target: view
+    property: "contentY"
+    duration: Style.duration(260)
+    easing.type: Easing.Bezier
+    easing.bezierCurve: Style.easeOut
   }
 
   // Hold the lines still while the pointer is over them, so a click lands on
@@ -48,14 +67,21 @@ ListView {
   onCurrentIndexChanged: Qt.callLater(centerLine)
   onModelChanged: {
     following = true
-    Qt.callLater(centerLine)
+    Qt.callLater(centerLine, false)
   }
   onFollowingChanged: if (following) centerLine()
-  onMovementStarted: if (timed) following = false
+  onMovementStarted: {
+    scroller.stop()
+    if (timed) following = false
+  }
 
   Controls.ScrollBar.vertical: Controls.ScrollBar {}
 
-  delegate: Rectangle {
+  function escaped(text) {
+    return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  }
+
+  delegate: Item {
     id: row
     required property int index
     required property var modelData
@@ -63,6 +89,9 @@ ListView {
     readonly property bool active: view.activeLine === index
     readonly property var words: modelData.words ?? []
     readonly property bool clickable: view.timed && view.seekable && !!modelData.text
+    // Karaoke: the sung line is full size and bright; the rest step down and
+    // fade with distance. Scale, not font size, so the list never re-flows.
+    readonly property int distance: view.timed && view.activeLine >= 0 ? Math.abs(index - view.activeLine) : 0
 
     function jump() {
       if (!clickable) return
@@ -74,69 +103,49 @@ ListView {
     Accessible.name: instrumental ? view.breakLabel : modelData.text
     Accessible.onPressAction: jump()
 
+    width: view.width - Style.space(8)
+    height: line.implicitHeight + Style.space(14)
+    opacity: !view.timed || active ? 1 : Math.max(0.25, 0.75 - (distance - 1) * 0.16)
+    scale: !view.timed || active ? 1 : 0.86
+    Behavior on scale { NumberAnimation { duration: Style.duration(220); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+    Behavior on opacity { NumberAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
+
     HoverHandler {
       id: hover
       enabled: row.clickable
       cursorShape: Qt.PointingHandCursor
     }
-
     TapHandler {
       enabled: row.clickable
       onTapped: row.jump()
     }
-    width: view.width - Style.space(8)
-    height: active && words.length ? wordFlow.implicitHeight + Style.space(16)
-      : line.implicitHeight + Style.space(16)
-    radius: Style.space(6)
-    color: active ? Qt.alpha(view.highlightInk, 0.12)
-      : hover.hovered ? Qt.alpha(view.ink, 0.09) : "transparent"
+
+    Rectangle {
+      anchors.fill: parent
+      radius: Style.space(8)
+      color: Qt.alpha(view.ink, 0.07)
+      visible: hover.hovered && !row.active
+    }
 
     Text {
       id: line
       width: parent.width - Style.space(20)
       x: Style.space(10)
       anchors.verticalCenter: parent.verticalCenter
-      visible: !row.active || !row.words.length
-      text: row.instrumental ? "♪  ·  ·  ·" : row.modelData.text || " "
-      horizontalAlignment: row.instrumental ? Text.AlignHCenter : Text.AlignLeft
-      textFormat: Text.PlainText
+      horizontalAlignment: Text.AlignHCenter
       wrapMode: Text.Wrap
+      // The sung line colors each word as it is reached.
+      textFormat: row.active && row.words.length ? Text.StyledText : Text.PlainText
+      text: row.instrumental ? "♪  ·  ·  ·"
+        : row.active && row.words.length
+          ? row.words.map(word => "<font color=\"" + (word.start <= view.elapsed ? view.highlightInk : view.ink) + "\">"
+              + view.escaped(word.text) + "</font>").join("")
+          : row.modelData.text || " "
       color: row.active && row.instrumental ? view.highlightInk
-        : view.timed ? Qt.alpha(view.ink, 0.56) : view.ink
+        : row.active ? view.ink : view.timed ? Qt.alpha(view.ink, 0.9) : view.ink
       font.family: view.family
-      font.pixelSize: Style.font.title
+      font.pixelSize: Math.round(Style.font.title * 1.25)
       font.bold: true
-    }
-
-    Flow {
-      id: wordFlow
-      x: Style.space(10)
-      y: Style.space(8)
-      width: parent.width - Style.space(20)
-      visible: row.active && row.words.length > 0
-
-      Repeater {
-        model: row.active ? row.words : []
-
-        Text {
-          id: word
-          required property var modelData
-          width: Math.min(wordFlow.width, metrics.advanceWidth + 0.5)
-          text: modelData.text
-          textFormat: Text.PlainText
-          wrapMode: Text.Wrap
-          color: modelData.start <= view.elapsed ? view.highlightInk : view.ink
-          font.family: view.family
-          font.pixelSize: Style.font.title
-          font.bold: true
-
-          TextMetrics {
-            id: metrics
-            font: word.font
-            text: word.text
-          }
-        }
-      }
     }
   }
 }
