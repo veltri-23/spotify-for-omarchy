@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # Omarchy runs on Arch, so parse QML with Arch's Qt rather than an older one.
+    container: archlinux:latest
+    steps:
+      - name: Install tools
+        run: pacman -Syu --noconfirm --needed python qt6-declarative git
+
+      - uses: actions/checkout@v4
+
+      - name: Backend tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Manifest and strings
+        run: python3 tests/check_plugin.py
+
+      - name: QML parses
+        run: |
+          status=0
+          for file in *.qml; do
+            /usr/lib/qt6/bin/qmlformat "$file" > /dev/null || { echo "::error file=$file::QML does not parse"; status=1; }
+          done
+          exit $status
