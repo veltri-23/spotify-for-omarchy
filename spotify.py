@@ -378,24 +378,25 @@ def queue():
   return {"rows": [item for item in items if item], "current": row(data.get("currently_playing"))}
 
 
-def play(kind, identifier, resume="0", context_kind="", context_id="", *following_tracks):
+def play(kind, identifier, resume="0", context_kind="", context_id=""):
   identifier = spotify_id(identifier)
   uri = f"spotify:{kind}:{identifier}"
-  restore_shuffle = False
   if kind in ("playlist", "album"):
     body = {"context_uri": uri}
   elif kind in ("track", "episode"):
     if kind == "track" and context_kind in ("album", "playlist"):
       context = spotify_id(context_id)
       body = {"context_uri": f"spotify:{context_kind}:{context}", "offset": {"uri": uri}}
+    elif kind == "track" and context_kind == "collection":
+      # Liked Songs as a whole, so Next, Shuffle, and Repeat cover the full
+      # library and Spotify keeps the listener's Shuffle setting.
+      user = spotify("/me").get("id")
+      if not isinstance(user, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", user):
+        raise PanelError("request_failed")
+      body = {"context_uri": f"spotify:user:{user}:collection", "offset": {"uri": uri}}
     else:
       body = {"uris": [uri]}
-      if kind == "track":
-        body["uris"].extend(f"spotify:track:{spotify_id(track)}" for track in dict.fromkeys(following_tracks)
-                            if track != identifier)
-        if len(body["uris"]) > 1:
-          restore_shuffle = player_state().get("shuffle", False)
-      else:
+      if kind == "episode":
         position = int(resume) if re.fullmatch(r"\d{1,8}", resume) else 0
         if position == 0:
           # The saved position is a convenience; without it the episode starts at 0.
@@ -412,15 +413,7 @@ def play(kind, identifier, resume="0", context_kind="", context_id="", *followin
           body["position_ms"] = position
   else:
     raise PanelError("request_failed")
-  result = spotify("/me/player/play", body=body)
-  if restore_shuffle:
-    # Playback has started; a Shuffle that didn't come back shows in the
-    # refreshed player state rather than as a failed Play.
-    try:
-      toggle_setting("shuffle", "true")
-    except (HTTPError, URLError, PanelError):
-      pass
-  return result
+  return spotify("/me/player/play", body=body)
 
 
 def enqueue(kind, identifier):

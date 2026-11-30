@@ -105,11 +105,12 @@ class BackendTest(unittest.TestCase):
     self.assertEqual(run("play", "episode", "2" * 22, "0"), {})
     self.assertEqual(self.api.calls[-1][2], {"uris": ["spotify:episode:" + "2" * 22]})
 
-  def test_started_playback_is_not_reported_as_failed_when_shuffle_is_not_restored(self):
-    self.api.on("GET", "/me/player", {"device": {"id": DEVICE, "name": "Desktop"}, "shuffle_state": True})
-    self.api.on("PUT", "/me/player/play", b"", "text/plain")
-    self.api.on("PUT", "/me/player/shuffle", spotify.HTTPError("https://api.spotify.com", 429, "", {}, io.BytesIO(b"")))
-    self.assertEqual(run("play", "track", TRACK, "0", "", "", "1" * 22), {})
+  def test_liked_song_plays_within_all_of_liked_songs(self):
+    self.api.on("GET", "/me", {"id": "listener"})
+    self.api.on("PUT", "/me/player/play", b"X2TlNuQU8StuXakGyjpXYjTbcJA", "text/plain")
+    self.assertEqual(run("play", "track", TRACK, "0", "collection", ""), {})
+    self.assertEqual(self.api.calls[-1][2], {"context_uri": "spotify:user:listener:collection",
+                                             "offset": {"uri": "spotify:track:" + TRACK}})
 
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
