@@ -166,7 +166,13 @@ Ui.Panel {
       refreshAccount()
       if (accountKnown && autoLyrics && lyricsVisible && !hasLyrics && !lyricsStatus) Qt.callLater(fetchLyrics)
     } else {
+      // Reopen on a clean Now Playing: a leftover album or playlist would make
+      // Escape go back through it instead of closing the panel.
       tab = "now"
+      detailStack = []
+      playlistEdit = false
+      pendingRemove = null
+      pendingPlaylistItem = null
       pendingCovers = []
     }
   }
