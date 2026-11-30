@@ -158,6 +158,15 @@ Ui.Panel {
   property bool playerSettingsKnown: false
   // Counts playback changes, so a state read that started before one can't undo it.
   property int playerEpoch: 0
+  // The desktop client reports Shuffle and Repeat itself and signals changes;
+  // remote devices are read from the Web API.
+  readonly property bool localSettings: !usingConnect && !!player?.canControl
+    && !!player?.shuffleSupported && !!player?.loopSupported
+  readonly property bool settingsKnown: localSettings || playerSettingsKnown
+  readonly property bool shuffleOn: localSettings ? !!player.shuffle : shuffle
+  readonly property string repeatState: !localSettings ? repeatMode
+    : player.loopState === MprisLoopState.Track ? "track"
+    : player.loopState === MprisLoopState.Playlist ? "context" : "off"
   readonly property bool episode: usingConnect ? remoteItem?.kind === "episode" : String(player?.metadata["xesam:url"] ?? "").includes("/episode/")
     || String(player?.metadata["mpris:trackid"] ?? "").includes("/episode/")
 
@@ -533,7 +542,14 @@ Ui.Panel {
   function isPinned(kind, id) { return pins.some(item => item.kind === kind && item.id === id) }
 
   function setPlayerSetting(kind, value) {
-    api("player_setting", kind, value)
+    if (!localSettings) {
+      api("player_setting", kind, value)
+    } else if (kind === "shuffle") {
+      player.shuffle = value === "true"
+    } else {
+      player.loopState = value === "track" ? MprisLoopState.Track
+        : value === "context" ? MprisLoopState.Playlist : MprisLoopState.None
+    }
   }
 
   function api(action, ...args) {
@@ -1053,12 +1069,12 @@ Ui.Panel {
             LayoutMirroring.childrenInherit: true
 
             Action {
-              visible: root.playerSettingsKnown && !root.episode
+              visible: root.settingsKnown && !root.episode
               iconText: "󰒝"
               tooltipText: strings.t("shuffle")
-              selected: root.shuffle
-              enabled: !root.apiBusy
-              onClicked: root.setPlayerSetting("shuffle", root.shuffle ? "false" : "true")
+              selected: root.shuffleOn
+              enabled: root.localSettings || !root.apiBusy
+              onClicked: root.setPlayerSetting("shuffle", root.shuffleOn ? "false" : "true")
             }
             Action {
               visible: root.episode && root.canSeek
@@ -1093,13 +1109,13 @@ Ui.Panel {
               onClicked: root.seekTo(root.position + 15)
             }
             Action {
-              visible: root.playerSettingsKnown && !root.episode
-              iconText: root.repeatMode === "track" ? "󰑘" : "󰑖"
-              tooltipText: strings.t("repeat_" + root.repeatMode)
-              selected: root.repeatMode !== "off"
-              enabled: !root.apiBusy
-              onClicked: root.setPlayerSetting("repeat", root.repeatMode === "off" ? "context"
-                : root.repeatMode === "context" ? "track" : "off")
+              visible: root.settingsKnown && !root.episode
+              iconText: root.repeatState === "track" ? "󰑘" : "󰑖"
+              tooltipText: strings.t("repeat_" + root.repeatState)
+              selected: root.repeatState !== "off"
+              enabled: root.localSettings || !root.apiBusy
+              onClicked: root.setPlayerSetting("repeat", root.repeatState === "off" ? "context"
+                : root.repeatState === "context" ? "track" : "off")
             }
           }
 
