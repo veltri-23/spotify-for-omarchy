@@ -1,15 +1,21 @@
 # Omarchy Spotify
 
-A native Spotify panel for the [Omarchy](https://omarchy.org) shell bar: album art, playback controls, seeking, volume, synchronized lyrics, Up Next, Spotify Connect devices, your library, and search.
+A Spotify panel that lives in your [Omarchy](https://omarchy.org) bar. Click the Spotify icon and you get the album art, playback controls, synced lyrics, your queue, your library, and search, without opening the Spotify window.
 
 <p align="center">
   <img src="docs/demo.gif" alt="The panel following three songs, its colors changing with each cover" width="344">
 </p>
 
-Every song colors the panel from its own cover: the glow, the play button, the progress bar, and the lyric being sung.
+Each song paints the panel in the colors of its own cover. The glow behind the art, the play button, the progress bar, and the lyric you're hearing all pick up the album's color, and the whole thing fades over when the song changes.
 
 <p align="center">
   <img src="docs/colors.png" alt="Now Playing in red, blue, gold, and magenta for four different songs">
+</p>
+
+It works on light themes too. The colors darken just enough to stay readable on a pale background.
+
+<p align="center">
+  <img src="docs/light.png" alt="Now Playing on a light theme in magenta, gold, and blue">
 </p>
 
 <p align="center">
@@ -25,59 +31,66 @@ omarchy plugin add https://github.com/veltri-23/omarchy-spotify.git --enable
 omarchy bar put veltri.spotify --after omarchy.audio
 ```
 
-Update later with `omarchy plugin update veltri.spotify`. Run `omarchy-restart-shell` after updating so the shell loads the new QML.
+To update later, run `omarchy plugin update veltri.spotify`, then `omarchy-restart-shell` so the shell picks up the new version.
 
-## Requirements
+## What you need
 
-- The Spotify for Linux desktop client (`spotify`) for local playback. Local playback is read through MPRIS; browser tabs and the Spotify web app are ignored as local players. The distro-packaged client is tested; the Flatpak desktop entry is recognized but has not been tested end to end.
-- `python3`, standard library only.
-- Optional: `python-yaml`, for LRCLIB's native word-level lyric timing. Without it, word timing is estimated from line timestamps.
-- For Search, Library, Up Next, Devices, and library editing: Spotify Premium and a personal Spotify developer app.
+- The Spotify desktop app (`spotify`). The panel talks to it directly for local playback, so a browser tab or the web player won't show up. The Arch package is what I test with. The Flatpak should be recognized, but I haven't tried it end to end.
+- `python3`. Nothing beyond the standard library.
+- `python-yaml` if you want word-by-word lyric timing where LRCLIB has it. Without it, the panel estimates word timing from each line's timestamp.
+- For Search, Library, Up Next, Devices, and editing playlists: Spotify Premium and a free Spotify developer app (setup below).
 
 ## Connect your Spotify account
 
+You only need this for the library and search features. Playback, the mini player, and lyrics work without it.
+
 1. Create an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard).
-2. Add the redirect URI `http://127.0.0.1:48153/callback`.
-3. In development mode, add your Spotify account to the app's user allow-list.
-4. Open the panel, go to Search, enter the app's 32-character Client ID, and sign in in the browser.
+2. Add `http://127.0.0.1:48153/callback` as a redirect URI.
+3. Spotify starts new apps in development mode, so add your own account to the app's user list.
+4. Open the panel, go to Search, paste the app's Client ID, and sign in when your browser opens.
 
-The panel uses PKCE, so no client secret is needed. The session is saved only on this machine in `~/.local/state/omarchy/spotify-panel/session.json` (mode 0600). **Disconnect** removes it. Do not copy that file into backups; sign in again on each machine.
+There's no client secret involved. Your sign-in stays on this machine, in `~/.local/state/omarchy/spotify-panel/session.json`, readable only by you. Disconnect (the icon at the bottom of Search) deletes it. Don't copy that file between machines. Just sign in again.
 
-Existing connections must reconnect once to grant newer permissions (library editing and listening history). Spotify development mode only lets the app browse the contents of playlists the signed-in user owns or collaborates on.
+If you connected an older version, reconnect once so the panel can ask for the newer permissions (editing your library and reading your listening history). One limit to know about: Spotify only lets development-mode apps open playlists you own or collaborate on.
 
-## Using the panel
+## Using it
 
-Rest the pointer on the bar icon for a **mini player** with the cover, progress, and previous, play/pause, and next.
+Rest your pointer on the bar icon and a small player drops down with the cover, a progress line, and previous, play/pause, and next. Click the icon for the full panel.
 
-**Now Playing** follows the active Spotify Connect device, with transport, seeking, and volume where the device permits them. Local playback and lyrics use the desktop client's MPRIS connection. The local client is recognized when its Spotify device name matches the machine's hostname, or when it is playing the same song as the active computer. Shuffle and Repeat for local playback follow the desktop client directly.
+Now Playing follows whatever device Spotify is playing on, this computer or your TV, and gives you the controls that device allows. Shuffle and Repeat for this computer come straight from the Spotify app, so they change the moment you flip them in either place.
 
-**Lyrics** come from [LRCLIB](https://lrclib.net) when requested, shown karaoke style with each word filling as it is sung. Lyrics stored censored on LRCLIB ("f**k", "sh-") are shown with the words restored. The panel remembers whether lyrics are shown and looks up new tracks while Now Playing is open with lyrics shown. It uses published line and word timings when available, estimates word timing when the source only provides line timestamps, and marks instrumental breaks. Select a timed line to jump to it when Spotify supports seeking; the list holds still while the pointer is over it. Lyrics for recent tracks are remembered.
+Lyrics come from [LRCLIB](https://lrclib.net). The line being sung is big and bright, and each word lights up as it's sung. Click any line to jump there. The list stops scrolling while your pointer is over it, so the line you're aiming at stays put. Some songs are only on LRCLIB with the swearing bleeped out ("f**k", "sh-"). The panel puts the words back.
 
-**Up Next** shows the active device's queue; choose a song to skip ahead to it. **Library** includes pinned items, recently played music (up to 25 tracks), playlists, Liked Songs, saved albums, podcasts, and saved episodes. **Search** filters by songs, albums, artists, playlists, shows, and episodes. Track rows name their album, so versions that share a title can be told apart, and mark explicit tracks with an E. A Liked Songs track plays within all of Liked Songs, so Next, Shuffle, and Repeat cover the whole library.
+Up Next shows what's coming. Click a song to skip ahead to it. Library has your pinned favorites, recently played, playlists, Liked Songs, albums, podcasts, and saved episodes. Search covers songs, albums, artists, playlists, shows, and episodes. Song rows show the album, so two versions of the same song don't look identical, and explicit songs get an E. When you start a song from Liked Songs, it plays inside all of Liked Songs, so Next and Shuffle keep going through your whole library.
 
-Pin a playlist, album, or podcast episode from Library or Search to add it to Favorites; Now Playing shows up to three. A podcast shortcut resumes at Spotify's saved position. The heart saves or removes the current track from Liked Songs. **Add to playlist** lists playlists you can edit, or creates a new private playlist. **Library → Playlists → Browse → Edit** renames a playlist, reorders tracks, or removes a track after confirmation.
+You can pin a playlist, album, or podcast episode from its menu. Your three newest pins show up on Now Playing as one-click shortcuts, and a podcast picks up where you left off. The heart adds or removes the current song from Liked Songs. Add to playlist puts it in any playlist you can edit, or in a new private one. To rename a playlist, reorder it, or remove songs, open it from Library → Playlists and choose Edit.
 
-The palette button next to the seek bar opens the progress-style picker; the choice is remembered. An illustrated easter egg temporarily replaces the seek bar for Snoop Dogg and Dr. Dre's *2001*; turn off **Track easter eggs** in the picker to keep your style everywhere.
+The palette button next to the progress bar switches between progress bar styles, and the panel remembers your pick. Anything by Snoop Dogg, and Dr. Dre's *2001*, swaps in artwork of its own. If you'd rather keep your style everywhere, turn off Track easter eggs in the same place.
 
 ### Keyboard
 
-- **Ctrl+F** opens Search.
-- In any list, **↑/↓** select a row, **Enter** opens or plays it (in Up Next, skips to it), and **Shift+Enter** adds a track or episode to Up Next.
-- **Tab** moves between controls; the focused one is outlined.
-- **Space** or **Enter** toggles playback on Now Playing; **Alt+↑/↓** changes volume.
-- **Ctrl+Shift+S** opens the progress-style picker.
-- **Escape** goes back, then closes the panel.
+- Ctrl+F jumps to Search.
+- In any list, ↑ and ↓ move, Enter plays or opens (in Up Next it skips to that song), and Shift+Enter adds a song or episode to Up Next.
+- Tab moves between buttons, and the one you're on gets an outline.
+- Space or Enter plays and pauses on Now Playing. Alt+↑ and Alt+↓ change the volume.
+- Ctrl+Shift+S opens the progress bar styles.
+- Escape goes back, and closes the panel when there's nowhere left to go back to.
 
-## Files
+## How it's put together
 
-- `manifest.json` — plugin manifest (`veltri.spotify`, a bar widget)
-- `Panel.qml` and the other `*.qml` files — the bar button and panel
-- `spotify.py` — Spotify Web API, LRCLIB, and cover-cache requests, run per action
-- `i18n/en.json` — strings
-- `art/` — progress-style artwork
-- `tests/` — backend tests against a fake Spotify API (`python3 -m unittest discover -s tests`) and static checks (`python3 tests/check_plugin.py`)
+- `manifest.json` tells Omarchy this is a bar widget called `veltri.spotify`.
+- `Panel.qml` and the other `.qml` files are the icon, the mini player, and the panel.
+- `spotify.py` makes the Spotify and LRCLIB requests and caches covers. The panel runs it once per action.
+- `ArtPalette.qml` reads each cover and picks its colors.
+- `i18n/en.json` holds every piece of text.
+- `art/` has the progress bar artwork.
+- `tests/` checks the Python side against a fake Spotify (`python3 -m unittest discover -s tests`) and makes sure every string and file the plugin refers to exists (`python3 tests/check_plugin.py`).
 
-State lives in `~/.local/state/omarchy/spotify-panel/` (`session.json`, `pins.json`, `preferences.json`); covers are cached in `~/.cache/omarchy/spotify-covers/`.
+Settings and pins live in `~/.local/state/omarchy/spotify-panel/`, and covers are cached in `~/.cache/omarchy/spotify-covers/`.
+
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md) for what's planned next.
 
 ## License
 
