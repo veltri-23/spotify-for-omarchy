@@ -8,21 +8,51 @@ Ui.Button {
   required property color ink
   required property color highlightColor
   property string tone: "plain"
+  // An on/off setting such as Shuffle: on reads as a green icon with a dot,
+  // so it stays distinct from the hover and focus tint.
+  property bool toggle: false
+  // Focus from Tab, not from a click (clicking focuses the button under the pointer).
+  property bool keyboardFocus: false
 
   focusable: true
-  foreground: tone === "primary" ? "#101b14" : ink
+  foreground: tone === "primary" ? "#101b14" : toggle && selected ? highlightColor : ink
   accent: highlightColor
   background: tone === "soft" ? Qt.alpha(ink, 0.075) : "transparent"
   radius: tone === "primary" ? height / 2 : Style.space(tone === "chip" ? 14 : 7)
   opacity: enabled ? 1 : 0.42
   color: tone === "primary" ? (hot ? Qt.lighter(highlightColor, 1.13) : highlightColor)
-    : selected ? Qt.alpha(ink, 0.15)
+    : selected && !toggle ? Qt.alpha(ink, 0.15)
     : hot || activeFocus ? Qt.alpha(ink, 0.10) : background
   fontSize: Style.font.body
   horizontalPadding: Style.space(tone === "chip" ? 8 : 10)
   verticalPadding: Style.space(tone === "chip" ? 4 : 6)
 
+  onActiveFocusChanged: keyboardFocus = activeFocus && !hot
+
   Accessible.role: Accessible.Button
   Accessible.name: tooltipText || text
   Accessible.onPressAction: if (enabled) clicked()
+
+  Rectangle {
+    visible: control.toggle && control.selected
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.bottom: parent.bottom
+    anchors.bottomMargin: Style.space(1)
+    width: Style.space(4)
+    height: width
+    radius: width / 2
+    color: control.highlightColor
+  }
+
+  // Selected tabs, an active toggle, and the green play button already carry
+  // a fill, so focus needs an outline of its own to show.
+  Rectangle {
+    visible: control.activeFocus && control.keyboardFocus
+    anchors.fill: parent
+    anchors.margins: -Style.space(3)
+    radius: control.radius + Style.space(3)
+    color: "transparent"
+    border.width: Math.max(1, Style.space(2))
+    border.color: control.highlightColor
+  }
 }

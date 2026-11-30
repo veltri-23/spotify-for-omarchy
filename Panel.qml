@@ -1109,6 +1109,7 @@ Ui.Panel {
               visible: root.settingsKnown && !root.episode
               iconText: "󰒝"
               tooltipText: strings.t("shuffle")
+              toggle: true
               Accessible.checkable: true
               Accessible.checked: root.shuffleOn
               selected: root.shuffleOn
@@ -1151,6 +1152,7 @@ Ui.Panel {
               visible: root.settingsKnown && !root.episode
               iconText: root.repeatState === "track" ? "󰑘" : "󰑖"
               tooltipText: strings.t("repeat_" + root.repeatState)
+              toggle: true
               Accessible.checkable: true
               Accessible.checked: root.repeatState !== "off"
               selected: root.repeatState !== "off"
