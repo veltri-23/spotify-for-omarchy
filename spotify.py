@@ -1,22 +1,16 @@
 #!/usr/bin/python3
 """User-initiated Spotify Web API and LRCLIB requests for the shell panel."""
 
-import base64
-import hashlib
 from fcntl import flock, LOCK_EX
 import json
 import os
 from pathlib import Path
 import re
-import secrets
-import socket
 import sys
 import tempfile
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.parse import urlencode
 
 ACCOUNTS = "https://accounts.spotify.com"
 API = "https://api.spotify.com/v1"
@@ -24,6 +18,9 @@ REDIRECT = "http://127.0.0.1:48153/callback"
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "omarchy/spotify-panel"
 SESSION = STATE_DIR / "session.json"
 PINS = STATE_DIR / "pins.json"
+PREFERENCES = STATE_DIR / "preferences.json"
+COVER_CACHE = (Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "omarchy/spotify-covers").absolute()
+COVER_FILES = re.compile(r"[0-9a-f]{40}\.(jpg|png)")
 SESSION_LOCK = STATE_DIR / "session.lock"
 BASE_SCOPES = {
   "user-modify-playback-state", "user-read-playback-state", "user-read-currently-playing",
@@ -38,12 +35,13 @@ class PanelError(Exception):
   pass
 
 
-class NoRedirect(HTTPRedirectHandler):
-  def redirect_request(self, req, fp, code, msg, headers, newurl):
-    return None
+def request(url, *, form=None, token=None, body=None, method=None, limit=512 * 1024, timeout=8):
+  from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+  class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+      return None
 
-def request(url, *, form=None, token=None, body=None, method=None, limit=512 * 1024):
   headers = {"User-Agent": "Omarchy Spotify panel/1.1"}
   data = None
   if form is not None:
@@ -55,7 +53,7 @@ def request(url, *, form=None, token=None, body=None, method=None, limit=512 * 1
     data = json.dumps(body).encode()
     headers["Content-Type"] = "application/json"
   req = Request(url, data=data, headers=headers, method=method or ("PUT" if body is not None else None))
-  with build_opener(NoRedirect()).open(req, timeout=8) as response:
+  with build_opener(NoRedirect()).open(req, timeout=timeout) as response:
     content = response.read(limit + 1)
     if len(content) > limit:
       raise PanelError("response_too_large")
@@ -136,6 +134,12 @@ def access_token():
 
 
 def connect(client):
+  import base64
+  import hashlib
+  import secrets
+  from http.server import BaseHTTPRequestHandler, HTTPServer
+  from urllib.parse import parse_qs, urlsplit
+
   if not re.fullmatch(r"[A-Fa-f0-9]{32}", client):
     raise PanelError("invalid_client")
   state = secrets.token_urlsafe(32)
@@ -196,10 +200,11 @@ def session_status():
   try:
     session = read_session()
   except PanelError:
-    return {"connected": False, "expanded": False}
+    return {"connected": False, "expanded": False, "preferences": load_preferences()}
   granted = set(session.get("scope", "").split())
   return {
     "connected": True, "expanded": BASE_SCOPES <= granted, "pins": load_pins(),
+    "preferences": load_preferences(),
     "saveAccess": "user-library-modify" in granted,
     "playlistAccess": PLAYLIST_SCOPES <= granted,
     "historyAccess": "user-read-recently-played" in granted,
@@ -390,6 +395,8 @@ def transfer(identifier):
 
 
 def player_state():
+  import socket
+
   data = spotify("/me/player", {"additional_types": "track,episode"})
   if not data:
     return {}
@@ -542,18 +549,39 @@ def load_pins():
   return [item for item in saved[:20] if isinstance(item, dict)] if isinstance(saved, list) else []
 
 
-def pin(identifier, title, image):
+def pin(kind, identifier, title, image):
+  if kind not in ("playlist", "episode"):
+    raise PanelError("request_failed")
   identifier = spotify_id(identifier)
   rows = load_pins()
-  kept = [item for item in rows if item.get("id") != identifier]
+  kept = [item for item in rows if (item.get("kind"), item.get("id")) != (kind, identifier)]
   if len(kept) == len(rows):
     if len(kept) >= 20:
       raise PanelError("pin_limit")
-    playlist = {"id": identifier, "name": clean(title),
-                "images": [{"url": image}] if valid_image(image) else []}
-    kept.append(row(playlist, "playlist"))
+    item = {"id": identifier, "name": clean(title),
+            "images": [{"url": image}] if valid_image(image) else []}
+    kept.append(row(item, kind))
   write_state(PINS, kept)
   return {"pins": kept}
+
+
+def load_preferences():
+  try:
+    saved = json.loads(PREFERENCES.read_text())
+  except (FileNotFoundError, ValueError):
+    saved = {}
+  if not isinstance(saved, dict):
+    saved = {}
+  return {"lyricsVisible": saved.get("lyricsVisible") is not False,
+          "autoLyrics": saved.get("autoLyrics") is True}
+
+
+def set_preferences(visible, auto):
+  if visible not in ("true", "false") or auto not in ("true", "false"):
+    raise PanelError("request_failed")
+  data = {"lyricsVisible": visible == "true", "autoLyrics": auto == "true"}
+  write_state(PREFERENCES, data)
+  return {"preferences": data}
 
 
 LRC_TIME = re.compile(r"\[(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?\]")
@@ -735,19 +763,75 @@ def lyrics(title, artist, album, duration):
     raise PanelError("no_lyrics")
   return result
 
-def artwork(url):
+def cached_cover(url):
   if not valid_image(url):
-    return {}
-  content, kind = request(url, limit=512 * 1024)
-  if kind not in ("image/jpeg", "image/png"):
-    return {}
-  return {"image": f"data:{kind};base64," + base64.b64encode(content).decode()}
+    return ""
+  key = url.rsplit("/", 1)[-1]
+  for extension in ("jpg", "png"):
+    target = COVER_CACHE / f"{key}.{extension}"
+    try:
+      os.utime(target, None)
+      return target.as_uri()
+    except FileNotFoundError:
+      continue
+  try:
+    content, kind = request(url, limit=512 * 1024, timeout=3)
+    if kind == "image/jpeg" and content.startswith(b"\xff\xd8\xff"):
+      extension = "jpg"
+    elif kind == "image/png" and content.startswith(b"\x89PNG\r\n\x1a\n"):
+      extension = "png"
+    else:
+      return ""
+    target = COVER_CACHE / f"{key}.{extension}"
+    with tempfile.NamedTemporaryFile(dir=COVER_CACHE, delete=False) as file:
+      temporary = Path(file.name)
+      try:
+        file.write(content)
+        file.close()
+        temporary.replace(target)
+      finally:
+        temporary.unlink(missing_ok=True)
+    return target.as_uri()
+  except (PanelError, OSError, URLError):
+    return ""
+
+
+def trim_covers():
+  entries = []
+  for path in COVER_CACHE.iterdir():
+    if not COVER_FILES.fullmatch(path.name):
+      continue
+    try:
+      entries.append((path.stat().st_mtime_ns, path))
+    except FileNotFoundError:
+      continue
+  for _, path in sorted(entries, reverse=True)[128:]:
+    path.unlink(missing_ok=True)
+
+
+def cover_batch(*urls, report=None):
+  from concurrent.futures import ThreadPoolExecutor, as_completed
+
+  urls = list(dict.fromkeys(url for url in urls[:12] if valid_image(url)))
+  if not urls:
+    return {"images": {}}
+  COVER_CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
+  images = {}
+  with ThreadPoolExecutor(max_workers=min(6, len(urls))) as workers:
+    pending = {workers.submit(cached_cover, url): url for url in urls}
+    for completed in as_completed(pending):
+      url = pending[completed]
+      images[url] = completed.result()
+      if report:
+        report(url, images[url])
+  trim_covers()
+  return {"images": images}
 
 
 def main(action, *args):
   actions = {
     "connect": connect, "reconnect": reconnect, "search": search, "play": play,
-    "lyrics": lyrics, "artwork": artwork, "queue": queue, "enqueue": enqueue,
+    "lyrics": lyrics, "covers": cover_batch, "preferences": set_preferences, "queue": queue, "enqueue": enqueue,
     "library": library, "browse": browse, "devices": devices, "transfer": transfer,
     "player_state": player_state, "player_setting": toggle_setting, "pin": pin, "remote_action": remote_action,
     "saved": saved, "save_track": save_track, "history": history, "playlist_picker": playlist_picker,
@@ -756,6 +840,9 @@ def main(action, *args):
   }
   if action == "status":
     return session_status()
+  if action == "cover_stream":
+    cover_batch(*args, report=lambda url, path: print(json.dumps({"url": url, "path": path}), flush=True))
+    return None
   if action == "disconnect":
     with session_lock() as lock:
       flock(lock, LOCK_EX)
@@ -774,4 +861,5 @@ if __name__ == "__main__":
     output = {"error": key}
   except (OSError, URLError, ValueError, TypeError, KeyError, AttributeError):
     output = {"error": "request_failed"}
-  print(json.dumps(output, ensure_ascii=True))
+  if output is not None:
+    print(json.dumps(output, ensure_ascii=True))

@@ -18,32 +18,28 @@ Ui.Panel {
   implicitHeight: button.implicitHeight
 
   readonly property string brand: "Spotify"
+  readonly property var nativeApp: DesktopEntries.byId("spotify") ?? DesktopEntries.byId("com.spotify.Client")
   readonly property var player: {
     const players = Mpris.players.values
-    let webPlayer = null
     for (let i = 0; i < players.length; i++) {
       const candidate = players[i]
       if (/^org\.mpris\.MediaPlayer2\.spotify(?:\.|$)/i.test(candidate.dbusName)
         || /^(spotify|com\.spotify\.Client)$/i.test(candidate.desktopEntry))
         return candidate
-      if (!webPlayer && /^https:\/\/open\.spotify\.com\//i.test(String(candidate.metadata["xesam:url"] ?? "")))
-        webPlayer = candidate
     }
-    return webPlayer
+    return null
   }
   readonly property bool playing: usingConnect ? !!connectState?.playing : !!player?.isPlaying
 
   function openSpotify(url = "") {
-    close()
-    const app = DesktopEntries.byId("spotify") ?? DesktopEntries.byId("com.spotify.Client")
-    if (app) {
-      const command = ["uwsm-app", "--", "gtk-launch", app.id + ".desktop"]
-      // Pass the catalog URL to Spotify itself. Its Linux client can
-      // ignore colon-form URIs when launched through the desktop entry.
-      Quickshell.execDetached(url ? command.concat(url) : command)
-    } else {
-      Quickshell.execDetached(["omarchy-launch-webapp", url || "https://open.spotify.com/"])
+    if (!nativeApp) {
+      catalogStatus = "native_required"
+      return
     }
+    close()
+    const command = ["uwsm-app", "--", "gtk-launch", nativeApp.id + ".desktop"]
+    // The Linux client can ignore colon-form URIs from its launcher.
+    Quickshell.execDetached(url ? command.concat(url) : command)
   }
 
   Commons.Translations {
@@ -103,12 +99,17 @@ Ui.Panel {
     : !!player?.volumeSupported
   readonly property real volumeValue: usingConnect ? (remoteDevice?.volume ?? 0) / 100 : player?.volume ?? 0
   property string tab: "now"
-  property string artwork: ""
+  property var coverFiles: ({})
+  property var coverMisses: ({})
+  property var pendingCovers: []
+  property bool accountKnown: false
+  property bool lyricsVisible: true
+  property bool autoLyrics: false
+  property bool preferencesDirty: false
   property var lyricLines: []
   property bool lyricsTimed: false
-  property bool lyricsEnabled: false
   readonly property bool hasLyrics: lyricLines.length > 0
-  readonly property bool followTime: lyricsTimed && !usingConnect && !!player?.positionSupported
+  readonly property bool followTime: lyricsVisible && lyricsTimed && !usingConnect && !!player?.positionSupported
   property string lyricsStatus: ""
   property string catalogStatus: ""
   property string notice: ""
@@ -128,11 +129,19 @@ Ui.Panel {
   property var catalogRows: []
   property var queueCurrent: null
   property var pins: []
+  readonly property var favorites: {
+    const newest = pins.slice().reverse()
+    const quick = newest.slice(0, 3)
+    const episode = newest.find(item => item.kind === "episode")
+    if (episode && !quick.some(item => item.kind === "episode")) quick[quick.length - 1] = episode
+    return quick
+  }
   property var detailStack: []
   readonly property var detail: detailStack.length ? detailStack[detailStack.length - 1] : null
   property string libraryKind: "playlist"
   property string searchKind: "track"
   property string searchQuery: ""
+  property var searchCache: ({})
   property int nextOffset: 0
   property int catalogPageOffset: 0
   readonly property bool apiBusy: apiProcess.running
@@ -145,18 +154,16 @@ Ui.Panel {
 
   onOpenedChanged: {
     if (opened) {
-      fetchArtwork()
-      if (!apiBusy) api("status")
-    }
-    else {
+      coverMisses = ({})
+      requestCover(artUrl)
+      refreshAccount()
+      if (accountKnown && autoLyrics && lyricsVisible && !hasLyrics && !lyricsStatus) Qt.callLater(fetchLyrics)
+    } else {
       tab = "now"
-      lyricsEnabled = false
+      pendingCovers = []
     }
   }
-  onArtUrlChanged: {
-    artwork = ""
-    fetchArtwork()
-  }
+  onArtUrlChanged: if (tab === "now") requestCover(artUrl)
   onTrackKeyChanged: {
     savedKnown = false
     savedTrack = false
@@ -164,7 +171,7 @@ Ui.Panel {
     lyricLines = []
     lyricsTimed = false
     lyricsStatus = ""
-    if (opened && tab === "now" && lyricsEnabled && !episode) Qt.callLater(fetchLyrics)
+    if (opened && tab === "now" && lyricsVisible && autoLyrics && !episode) Qt.callLater(fetchLyrics)
     if (opened && tab === "queue" && expanded && !apiBusy) Qt.callLater(loadView)
   }
 
@@ -181,10 +188,85 @@ Ui.Panel {
     process.running = true
   }
 
-  function fetchArtwork() {
-    if (opened && !artwork && /^https:\/\/i\.scdn\.co\/image\/[0-9a-f]{40}$/.test(artUrl) && !artProcess.running) {
-      artProcess.key = artUrl
-      invoke(artProcess, ["artwork", artUrl])
+  function coverPath(url) { return coverFiles[url] ?? "" }
+
+  function requestCover(url) {
+    if (!opened || !/^https:\/\/i\.scdn\.co\/image\/[0-9a-f]{40}$/.test(url)) return
+    if (coverFiles[url] !== undefined || coverMisses[url] || pendingCovers.includes(url) || coverProcess.urls.includes(url)) return
+    pendingCovers = pendingCovers.slice(-23).concat(url)
+    if (!coverProcess.running && !coverTimer.running) coverTimer.start()
+  }
+
+  function fetchCovers() {
+    if (!opened || !pendingCovers.length || coverProcess.running) return
+    coverProcess.urls = pendingCovers.slice(0, 12)
+    pendingCovers = pendingCovers.slice(12)
+    invoke(coverProcess, ["cover_stream", ...coverProcess.urls])
+  }
+
+  function coverLoaded(url, path) {
+    if (!coverProcess.urls.includes(url) || typeof path !== "string") return
+    if (!path.startsWith("file:///")) {
+      coverMisses[url] = true
+      return
+    }
+    const cache = Object.assign({}, coverFiles)
+    cache[url] = path
+    const keys = Object.keys(cache)
+    if (keys.length > 96) delete cache[keys[0]]
+    coverFiles = cache
+  }
+
+  function updatePreferences() {
+    preferencesDirty = true
+    Qt.callLater(savePreferences)
+  }
+
+  function savePreferences() {
+    if (preferencesProcess.running || !preferencesDirty) return
+    preferencesDirty = false
+    invoke(preferencesProcess, ["preferences", String(lyricsVisible), String(autoLyrics)])
+  }
+
+  function toggleLyrics() {
+    lyricsVisible = !lyricsVisible
+    updatePreferences()
+    if (lyricsVisible && autoLyrics && !hasLyrics && !lyricsStatus) fetchLyrics()
+  }
+
+  function loadLyrics() {
+    if (!autoLyrics) {
+      autoLyrics = true
+      updatePreferences()
+    }
+    fetchLyrics()
+  }
+
+  function refreshAccount() {
+    if (!statusProcess.running && !apiBusy) invoke(statusProcess, ["status"])
+  }
+
+  function applyStatus(result, reloadView) {
+    const first = !accountKnown
+    accountKnown = true
+    connected = result.connected
+    expanded = result.expanded
+    pins = result.pins ?? []
+    saveAccess = result.saveAccess ?? false
+    playlistAccess = result.playlistAccess ?? false
+    historyAccess = result.historyAccess ?? false
+    if (result.preferences && !preferencesProcess.running && !preferencesDirty) {
+      lyricsVisible = result.preferences.lyricsVisible
+      autoLyrics = result.preferences.autoLyrics
+    }
+    if (!opened) return
+    Qt.callLater(currentSaved)
+    if (tab === "now") {
+      requestCover(artUrl)
+      if (expanded) Qt.callLater(refreshConnect)
+      if (autoLyrics && lyricsVisible && !hasLyrics && !lyricsStatus) Qt.callLater(fetchLyrics)
+    } else if (first || reloadView) {
+      Qt.callLater(loadView)
     }
   }
 
@@ -304,10 +386,13 @@ Ui.Panel {
     catalogStatus = ""
     notice = ""
     if (name === "now") {
-      if (lyricsEnabled && !hasLyrics && !lyricsStatus) fetchLyrics()
+      requestCover(artUrl)
+      if (autoLyrics && lyricsVisible && !hasLyrics && !lyricsStatus) fetchLyrics()
       if (expanded) refreshConnect()
+    } else if (accountKnown) {
+      loadView()
     } else {
-      api("status")
+      refreshAccount()
     }
   }
 
@@ -316,7 +401,7 @@ Ui.Panel {
     const page = String(offset)
     if (detail) api("browse", detail.kind, detail.id, page, playlistEdit ? "edit" : "")
     else if (tab === "picker" && playlistAccess) api("playlist_picker", page)
-    else if (tab === "search" && searchQuery) api("search", searchQuery, searchKind, page)
+    else if (tab === "search" && searchQuery) loadSearch(offset)
     else if (!expanded) return
     else if (tab === "library") {
       if (libraryKind === "history") {
@@ -326,6 +411,28 @@ Ui.Panel {
         catalogStatus = pins.length ? "" : "no_pins"
       } else api("library", libraryKind, page)
     } else if (tab === "queue" || tab === "devices") api(tab)
+  }
+
+  function loadSearch(offset) {
+    const key = JSON.stringify([searchQuery, searchKind])
+    const cached = searchCache[key]
+    if (offset === 0 && cached && Date.now() - cached.at < 30000) {
+      catalogRows = cached.rows
+      nextOffset = cached.next
+      catalogStatus = cached.rows.length ? "" : "no_results"
+      return
+    }
+    api("search", searchQuery, searchKind, String(offset))
+  }
+
+  function rememberSearch(args, result) {
+    const key = JSON.stringify(args.slice(0, 2))
+    const cache = Object.assign({}, searchCache)
+    delete cache[key]
+    cache[key] = { at: Date.now(), rows: result.rows, next: result.next ?? 0 }
+    const keys = Object.keys(cache)
+    if (keys.length > 8) delete cache[keys[0]]
+    searchCache = cache
   }
 
   function loadMore() { if (nextOffset > 0) loadView(nextOffset) }
@@ -381,7 +488,7 @@ Ui.Panel {
     api("play", item.kind, item.id, String(item.resume ?? 0), context?.kind ?? "", context?.id ?? "")
   }
 
-  function isPinned(id) { return pins.some(item => item.id === id) }
+  function isPinned(kind, id) { return pins.some(item => item.kind === kind && item.id === id) }
 
   function setPlayerSetting(kind, value) {
     api("player_setting", kind, value)
@@ -400,8 +507,7 @@ Ui.Panel {
   }
 
   function fetchLyrics() {
-    if (!title || !artist || usingConnect || episode || lyricsProcess.running) return
-    lyricsEnabled = true
+    if (!opened || tab !== "now" || !lyricsVisible || !title || !artist || usingConnect || episode || lyricsProcess.running) return
     lyricsStatus = ""
     lyricsProcess.key = trackKey
     invoke(lyricsProcess, ["lyrics", title, player?.metadata["xesam:artist"]?.[0] || artist, album, String(Math.round(player?.length ?? 0))])
@@ -420,11 +526,44 @@ Ui.Panel {
     }
   }
 
+  Timer {
+    id: coverTimer
+    interval: 12
+    onTriggered: root.fetchCovers()
+  }
+
+  Process {
+    id: coverProcess
+    property var urls: []
+    stdout: SplitParser {
+      onRead: function(line) {
+        try {
+          const result = JSON.parse(line)
+          root.coverLoaded(result.url, result.path)
+        } catch (error) {}
+      }
+    }
+    onExited: {
+      for (const url of urls) {
+        if (root.coverFiles[url] === undefined) root.coverMisses[url] = true
+      }
+      urls = []
+      Qt.callLater(root.fetchCovers)
+    }
+  }
+
   Request {
-    id: artProcess
+    id: statusProcess
     onCompleted: result => {
-      if (key === root.artUrl) root.artwork = result.image ?? ""
-      else Qt.callLater(root.fetchArtwork)
+      if (!result.error && !root.apiBusy) root.applyStatus(result, false)
+    }
+  }
+
+  Request {
+    id: preferencesProcess
+    onCompleted: result => {
+      if (result.error && root.opened) root.catalogStatus = result.error
+      if (root.preferencesDirty) Qt.callLater(root.savePreferences)
     }
   }
 
@@ -432,7 +571,7 @@ Ui.Panel {
     id: lyricsProcess
     onCompleted: result => {
       if (key !== root.trackKey) {
-        if (root.opened && root.tab === "now" && root.lyricsEnabled) Qt.callLater(root.fetchLyrics)
+        if (root.opened && root.tab === "now" && root.lyricsVisible && root.autoLyrics) Qt.callLater(root.fetchLyrics)
         return
       }
       root.lyricLines = result.lines ?? []
@@ -479,21 +618,10 @@ Ui.Panel {
         return
       }
       switch (action) {
-      case "status":
       case "connect":
       case "reconnect":
-        root.connected = result.connected
-        root.expanded = result.expanded
-        root.pins = result.pins ?? []
-        root.saveAccess = result.saveAccess ?? false
-        root.playlistAccess = result.playlistAccess ?? false
-        root.historyAccess = result.historyAccess ?? false
-        Qt.callLater(root.currentSaved)
-        if (root.opened) {
-          if (root.tab === "now") {
-            if (root.expanded) Qt.callLater(root.refreshConnect)
-          } else Qt.callLater(root.loadView)
-        }
+        root.searchCache = ({})
+        root.applyStatus(result, true)
         break
       case "disconnect":
         root.connected = false
@@ -504,6 +632,7 @@ Ui.Panel {
         root.playlistAccess = false
         root.historyAccess = false
         root.savedKnown = false
+        root.searchCache = ({})
         root.clearPage()
         break
       case "remote_action":
@@ -549,7 +678,8 @@ Ui.Panel {
         else root.repeatMode = args[1]
         break
       case "play":
-        Qt.callLater(() => root.selectTab("now"))
+        if (root.tab === "now") Qt.callLater(root.refreshConnect)
+        else Qt.callLater(() => root.selectTab("now"))
         break
       case "enqueue":
         if (view === root.tab) root.notice = "queued"
@@ -581,6 +711,7 @@ Ui.Panel {
           Qt.callLater(root.loadView)
           break
         }
+        if (action === "search" && !append) root.rememberSearch(args, result)
         root.catalogRows = append ? root.catalogRows.concat(result.rows) : result.rows
         root.nextOffset = result.next ?? 0
         if (action === "browse" && root.playlistEdit) {
@@ -724,12 +855,11 @@ Ui.Panel {
               Image {
                 id: cover
                 anchors.fill: parent
-                source: root.artwork
+                source: root.coverPath(root.artUrl)
                 sourceSize.width: Style.space(204)
                 sourceSize.height: Style.space(204)
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
-                cache: false
               }
             }
 
@@ -748,7 +878,7 @@ Ui.Panel {
               }
               Copy {
                 Layout.fillWidth: true
-                text: root.hasPlayer ? root.title || strings.t("idle") : strings.t("closed")
+                text: root.hasPlayer ? root.title || strings.t("idle") : strings.t(root.nativeApp ? "closed" : "native_required")
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 font.pixelSize: Style.font.title
@@ -898,6 +1028,31 @@ Ui.Panel {
             }
           }
 
+          RowLayout {
+            visible: root.connected && root.favorites.length > 0
+            Layout.fillWidth: true
+            spacing: Style.space(5)
+            Copy {
+              text: strings.t("favorites")
+              font.pixelSize: Style.font.caption
+            }
+            Repeater {
+              model: root.favorites
+              Action {
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: 1
+                iconText: modelData.kind === "episode" ? "󰦔" : "󰐊"
+                text: modelData.title
+                horizontalPadding: Style.space(5)
+                fontSize: Style.font.caption
+                enabled: !root.apiBusy
+                onClicked: root.playFromCatalog(modelData, false)
+              }
+            }
+          }
+
           ColumnLayout {
             visible: !!root.title && !!root.artist && !root.episode && !root.usingConnect
             Layout.fillWidth: true
@@ -911,15 +1066,19 @@ Ui.Panel {
                 font.bold: true
               }
               Action {
-                visible: !root.hasLyrics
+                visible: root.lyricsVisible && !root.hasLyrics
                 text: strings.t("load_lyrics")
                 enabled: !lyricsProcess.running
-                onClicked: root.fetchLyrics()
+                onClicked: root.loadLyrics()
+              }
+              Action {
+                text: strings.t(root.lyricsVisible ? "hide_lyrics" : "show_lyrics")
+                onClicked: root.toggleLyrics()
               }
             }
             Copy {
               Layout.fillWidth: true
-              visible: !root.hasLyrics
+              visible: root.lyricsVisible && !root.hasLyrics
               wrapMode: Text.Wrap
               opacity: 0.72
               font.pixelSize: Style.font.caption
@@ -928,10 +1087,10 @@ Ui.Panel {
             }
             LyricsView {
               id: lyricView
-              visible: root.hasLyrics
+              visible: root.lyricsVisible && root.hasLyrics
               Layout.fillWidth: true
               Layout.preferredHeight: Math.max(Style.space(76),
-                Math.min(Style.space(226), panel.availableCardHeight - Style.space(root.showPosition ? 462 : 420)))
+                Math.min(Style.space(226), panel.availableCardHeight - Style.space((root.showPosition ? 462 : 420) + (root.favorites.length ? 38 : 0))))
               model: root.lyricLines
               timed: root.followTime
               elapsed: root.position * 1000
@@ -995,7 +1154,7 @@ Ui.Panel {
           }
 
           Action {
-            visible: !root.hasPlayer
+            visible: !root.hasPlayer && !!root.nativeApp
             Layout.alignment: Qt.AlignHCenter
             text: strings.t("open")
             onClicked: root.openSpotify()

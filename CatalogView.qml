@@ -245,6 +245,7 @@ ColumnLayout {
     visible: view.showRows && view.ui.tab === "queue" && !!view.ui.queueCurrent
     Layout.fillWidth: true
     SpotifyCover {
+      controller: view.ui
       url: parent.visible ? view.ui.queueCurrent?.image ?? "" : ""
       ink: view.ui.foreground
     }
@@ -308,6 +309,7 @@ ColumnLayout {
         anchors.margins: Style.space(5)
         spacing: Style.space(5)
         SpotifyCover {
+          controller: view.ui
           visible: !result.device
           url: result.item.image ?? ""
           ink: view.ui.foreground
@@ -344,11 +346,12 @@ ColumnLayout {
           onClicked: view.ui.api("enqueue", result.item.kind, result.item.id)
         }
         Action {
-          visible: result.item.kind === "playlist" && view.ui.expanded && !result.picker && !result.editing
-          iconText: view.ui.isPinned(result.item.id) ? "󰐃" : "󰤱"
-          Accessible.name: view.ui.tr(view.ui.isPinned(result.item.id) ? "unpin" : "pin")
+          visible: ["playlist", "episode"].includes(result.item.kind) && view.ui.expanded && !result.picker && !result.editing
+          iconText: view.ui.isPinned(result.item.kind, result.item.id) ? "󰐃" : "󰤱"
+          tooltipText: view.ui.tr(view.ui.isPinned(result.item.kind, result.item.id) ? "unpin" : "pin")
+          Accessible.name: view.ui.tr(view.ui.isPinned(result.item.kind, result.item.id) ? "unpin" : "pin")
           enabled: !view.ui.apiBusy
-          onClicked: view.ui.api("pin", result.item.id, result.item.title, result.item.image)
+          onClicked: view.ui.api("pin", result.item.kind, result.item.id, result.item.title, result.item.image)
         }
         Action {
           visible: result.normal && result.canQueue
