@@ -45,7 +45,7 @@
   "follow_lyrics": "Follow playback",
   "time": "%1:%2",
   "time_hours": "%1:%2:%3",
-  "credit_album": "%1 · %2",
+  "album_after_credit": "· %1",
   "explicit": "Explicit",
   "remaining": "−%1",
   "seek": "Seek in track",

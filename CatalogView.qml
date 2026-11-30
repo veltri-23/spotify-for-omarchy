@@ -453,7 +453,7 @@ ColumnLayout {
               RowLayout {
                 Layout.fillWidth: true
                 spacing: Style.space(5)
-                visible: subtitle.text !== "" || !!result.item.explicit
+                visible: subtitle.text !== "" || !!result.item.explicit || showAlbum
 
                 ExplicitBadge {
                   visible: !!result.item.explicit
@@ -462,16 +462,22 @@ ColumnLayout {
                   label: view.ui.tr("explicit")
                   size: Style.space(14)
                 }
+                // Artists and album shorten separately, so a long artist list
+                // can't hide the album that tells versions of a song apart.
+                readonly property bool showAlbum: !!result.item.album && view.ui.detail?.kind !== "album"
                 Caption {
                   id: subtitle
-                  Layout.fillWidth: true
-                  // The album tells apart versions of a song that share a title and artist.
-                  text: result.item.album && view.ui.detail?.kind !== "album"
-                    ? view.ui.tr("credit_album").arg(result.item.subtitle).arg(result.item.album)
-                    : result.item.subtitle
-                  // Shorten a long artist list in the middle so the album stays readable.
-                  elide: result.item.album ? Text.ElideMiddle : Text.ElideRight
+                  Layout.fillWidth: !parent.showAlbum
+                  Layout.preferredWidth: parent.showAlbum ? Math.min(implicitWidth, parent.width * 0.55) : -1
+                  text: result.item.subtitle
                   opacity: 0.68
+                }
+                Caption {
+                  visible: parent.showAlbum
+                  Layout.fillWidth: true
+                  Layout.minimumWidth: parent.width * 0.4
+                  text: view.ui.tr("album_after_credit").arg(result.item.album ?? "")
+                  opacity: 0.5
                 }
               }
             }
