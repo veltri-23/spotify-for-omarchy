@@ -107,6 +107,8 @@ Ui.Panel {
   readonly property real volumeValue: usingConnect ? (remoteDevice?.volume ?? 0) / 100 : player?.volume ?? 0
   property string tab: "now"
   property string progressStyle: "standard"
+  // Lets a listener keep their chosen style on the tracks that have artwork of their own.
+  property bool easterEggs: true
   readonly property bool themedTrack: {
     const albumArtist = usingConnect ? connectState?.albumArtist ?? "" : player?.trackAlbumArtist ?? ""
     const credits = artist + ", " + albumArtist
@@ -262,7 +264,13 @@ Ui.Panel {
   function savePreferences() {
     if (preferencesProcess.running || !preferencesDirty) return
     preferencesDirty = false
-    invoke(preferencesProcess, ["preferences", String(lyricsVisible), String(autoLyrics), progressStyle])
+    invoke(preferencesProcess, ["preferences", String(lyricsVisible), String(autoLyrics), progressStyle,
+      String(easterEggs)])
+  }
+
+  function setEasterEggs(enabled) {
+    easterEggs = enabled
+    updatePreferences()
   }
 
   function chooseProgressStyle(style) {
@@ -301,6 +309,7 @@ Ui.Panel {
       lyricsVisible = result.preferences.lyricsVisible
       autoLyrics = result.preferences.autoLyrics
       progressStyle = result.preferences.progressStyle ?? "standard"
+      easterEggs = result.preferences.easterEggs ?? true
     }
     if (!opened) return
     Qt.callLater(currentSaved)
@@ -1100,7 +1109,7 @@ Ui.Panel {
               maximum: root.duration
               step: 5
               preset: root.progressStyle
-              easterEgg: root.themedTrack
+              easterEgg: root.themedTrack && root.easterEggs
               playing: root.playing
               enabled: root.canSeek
               activeFocusOnTab: enabled
@@ -1410,7 +1419,9 @@ Ui.Panel {
           Layout.fillWidth: true
           controller: root
           currentPreset: root.progressStyle
+          easterEggs: root.easterEggs
           onPicked: style => root.chooseProgressStyle(style)
+          onEasterEggsToggled: enabled => root.setEasterEggs(enabled)
           onBackRequested: root.selectTab("now")
         }
 

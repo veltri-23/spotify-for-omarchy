@@ -11,9 +11,11 @@ ColumnLayout {
 
   required property var controller
   required property string currentPreset
+  required property bool easterEggs
 
   signal picked(string preset)
   signal backRequested()
+  signal easterEggsToggled(bool enabled)
 
   readonly property string fontFamily: controller.bar?.fontFamily ?? Style.font.family
 
@@ -87,7 +89,7 @@ ColumnLayout {
       Accessible.onPressAction: option.clicked()
 
       Keys.onUpPressed: (options.itemAt(index - 1) ?? backButton).forceActiveFocus(Qt.BacktabFocusReason)
-      Keys.onDownPressed: options.itemAt(index + 1)?.forceActiveFocus(Qt.TabFocusReason)
+      Keys.onDownPressed: (options.itemAt(index + 1) ?? eggs).forceActiveFocus(Qt.TabFocusReason)
       Keys.onReturnPressed: option.clicked()
       Keys.onEnterPressed: option.clicked()
       onClicked: picker.picked(modelData.preset)
@@ -147,6 +149,82 @@ ColumnLayout {
           value: 0.63
           preview: true
           enabled: false
+          Accessible.ignored: true
+        }
+      }
+    }
+  }
+
+  Controls.AbstractButton {
+    id: eggs
+
+    Layout.fillWidth: true
+    Layout.topMargin: Style.spacing.sm
+    implicitHeight: Math.max(Style.space(48), implicitContentHeight + topPadding + bottomPadding)
+    horizontalPadding: Style.spacing.xxl
+    verticalPadding: Style.spacing.sm
+    hoverEnabled: true
+    focusPolicy: Qt.StrongFocus
+    text: picker.controller.tr("easter_eggs")
+
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: text
+    Accessible.description: picker.controller.tr("easter_eggs_hint")
+    Accessible.checkable: true
+    Accessible.checked: picker.easterEggs
+    Accessible.onToggleAction: eggs.clicked()
+    Accessible.onPressAction: eggs.clicked()
+
+    Keys.onUpPressed: options.itemAt(options.count - 1)?.forceActiveFocus(Qt.BacktabFocusReason)
+    Keys.onReturnPressed: eggs.clicked()
+    Keys.onEnterPressed: eggs.clicked()
+    onClicked: picker.easterEggsToggled(!picker.easterEggs)
+
+    HoverHandler {
+      cursorShape: Qt.PointingHandCursor
+    }
+
+    background: Rectangle {
+      radius: Style.cornerRadius
+      color: Qt.alpha(picker.controller.foreground, eggs.down ? 0.14 : eggs.hovered ? 0.10 : 0.045)
+      border.width: eggs.visualFocus ? Math.max(1, Style.space(2)) : 0
+      border.color: picker.controller.accent
+    }
+
+    contentItem: RowLayout {
+      spacing: Style.spacing.xl
+
+      Rectangle {
+        implicitWidth: Style.space(14)
+        implicitHeight: implicitWidth
+        radius: Style.space(3)
+        color: picker.easterEggs ? picker.controller.accent : "transparent"
+        border.color: picker.easterEggs ? picker.controller.accent : Qt.alpha(picker.controller.foreground, 0.5)
+      }
+
+      ColumnLayout {
+        Layout.fillWidth: true
+        spacing: Style.space(2)
+
+        Text {
+          Layout.fillWidth: true
+          text: eggs.text
+          textFormat: Text.PlainText
+          elide: Text.ElideRight
+          color: picker.controller.foreground
+          font.family: picker.fontFamily
+          font.pixelSize: Style.font.body
+          Accessible.ignored: true
+        }
+        Text {
+          Layout.fillWidth: true
+          text: picker.controller.tr("easter_eggs_hint")
+          textFormat: Text.PlainText
+          wrapMode: Text.Wrap
+          opacity: 0.66
+          color: picker.controller.foreground
+          font.family: picker.fontFamily
+          font.pixelSize: Style.font.caption
           Accessible.ignored: true
         }
       }

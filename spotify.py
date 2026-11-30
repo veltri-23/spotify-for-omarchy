@@ -646,13 +646,16 @@ def load_preferences():
   style = saved.get("progressStyle")
   return {"lyricsVisible": saved.get("lyricsVisible") is not False,
           "autoLyrics": saved.get("autoLyrics") is True,
-          "progressStyle": style if style in PROGRESS_STYLES else "standard"}
+          "progressStyle": style if style in PROGRESS_STYLES else "standard",
+          "easterEggs": saved.get("easterEggs") is not False}
 
 
-def set_preferences(visible, auto, style="standard"):
-  if visible not in ("true", "false") or auto not in ("true", "false") or style not in PROGRESS_STYLES:
+def set_preferences(visible, auto, style="standard", easter_eggs="true"):
+  flags = (visible, auto, easter_eggs)
+  if any(flag not in ("true", "false") for flag in flags) or style not in PROGRESS_STYLES:
     raise PanelError("request_failed")
-  data = {"lyricsVisible": visible == "true", "autoLyrics": auto == "true", "progressStyle": style}
+  data = {"lyricsVisible": visible == "true", "autoLyrics": auto == "true", "progressStyle": style,
+          "easterEggs": easter_eggs == "true"}
   write_state(PREFERENCES, data)
   return {"preferences": data}
 

@@ -124,5 +124,7 @@
   "style_luke": "Luke · Green",
   "style_anakin": "Anakin · Blue",
   "style_mace": "Mace · Purple",
-  "style_red": "Crimson · Red"
+  "style_red": "Crimson · Red",
+  "easter_eggs": "Track easter eggs",
+  "easter_eggs_hint": "Some tracks swap the progress bar for artwork of their own."
 }

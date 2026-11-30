@@ -140,6 +140,13 @@ class BackendTest(unittest.TestCase):
     self.assertEqual([(pin["kind"], pin["id"]) for pin in pins], [("album", album)])
     run("pin", "album", album, "Album", "")
 
+  def test_easter_eggs_stay_on_unless_turned_off(self):
+    self.assertTrue(spotify.load_preferences()["easterEggs"])
+    run("preferences", "true", "false", "luke", "false")
+    self.assertEqual(spotify.load_preferences()["easterEggs"], False)
+    run("preferences", "true", "false", "luke")
+    self.assertTrue(spotify.load_preferences()["easterEggs"])
+
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
     self.assertEqual(run("library", "track", "0"), {"error": "request_failed"})
