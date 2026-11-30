@@ -63,11 +63,18 @@ Ui.Panel {
   property double connectClock: 0
   property double connectFetched: 0
   readonly property var remoteDevice: connectState?.device ?? null
-  readonly property bool usingConnect: !!remoteDevice && (!remoteDevice.local || !player)
-  readonly property bool remoteWritable: !!remoteDevice?.id && !remoteDevice.restricted
   readonly property var remoteItem: connectState?.current ?? null
-  readonly property bool hasPlayer: usingConnect ? !!remoteItem : !!player
-  readonly property string title: usingConnect ? remoteItem?.title ?? "" : player?.trackTitle.slice(0, 160) ?? ""
+  // The desktop client usually reports the hostname as its device name; when it
+  // doesn't, a computer playing the same song as this client is this client.
+  readonly property bool remoteIsThisClient: !!remoteDevice && (remoteDevice.local
+    || (String(remoteDevice.kind ?? "").toLowerCase() === "computer" && !!player?.isPlaying
+      && !!connectState?.playing && !!remoteItem && player.trackTitle === remoteItem.title))
+  readonly property bool usingConnect: !!remoteDevice && (!remoteIsThisClient || !player)
+  readonly property bool remoteWritable: !!remoteDevice?.id && !remoteDevice.restricted
+  readonly property bool remoteAd: usingConnect && connectState?.itemType === "ad"
+  readonly property bool hasPlayer: usingConnect ? !!remoteItem || remoteAd : !!player
+  readonly property string title: usingConnect ? (remoteAd ? strings.t("advertisement") : remoteItem?.title ?? "")
+    : player?.trackTitle.slice(0, 160) ?? ""
   readonly property string artist: usingConnect ? remoteItem?.subtitle ?? "" : player?.trackArtist.slice(0, 160) ?? ""
   readonly property string album: usingConnect ? connectState?.album ?? "" : player?.trackAlbum.slice(0, 160) ?? ""
   readonly property string artUrl: usingConnect ? remoteItem?.image ?? "" : player?.trackArtUrl ?? ""
@@ -306,8 +313,23 @@ Ui.Panel {
   function seekTo(seconds) {
     if (!canSeek || !Number.isFinite(seconds)) return
     const target = Math.max(0, Math.min(duration, seconds))
-    if (usingConnect) remoteCommand("seek", String(Math.min(Math.round(target * 1000), Math.floor(duration * 1000) - 1)))
-    else player.position = target
+    if (!usingConnect) {
+      player.position = target
+    } else if (!apiProcess.running) {
+      const ms = Math.min(Math.round(target * 1000), Math.floor(duration * 1000) - 1)
+      // Move the bar now; the device's state follows a moment later.
+      connectState = Object.assign({}, connectState, { position: ms })
+      connectFetched = connectClock = Date.now()
+      remoteCommand("seek", String(ms))
+    }
+  }
+
+  function sessionExpired() {
+    connected = false
+    expanded = false
+    connectState = null
+    playerSettingsKnown = false
+    if (opened && tab === "now") catalogStatus = "session_expired"
   }
 
   function timeLabel(seconds) {
@@ -536,7 +558,9 @@ Ui.Panel {
       api("play", item.kind, item.id, resume, "collection", "")
       return
     }
-    api("play", item.kind, item.id, resume, context?.kind ?? "", context?.id ?? "")
+    // A playlist can list a track twice; its position starts the copy that was chosen.
+    const position = context?.kind === "playlist" && Number.isInteger(item.position) ? String(item.position) : ""
+    api("play", item.kind, item.id, resume, context?.kind ?? "", context?.id ?? "", position)
   }
 
   function isPinned(kind, id) { return pins.some(item => item.kind === kind && item.id === id) }
@@ -663,7 +687,8 @@ Ui.Panel {
         Qt.callLater(root.refreshConnect)
         return
       }
-      if (root.connected && root.expanded && !root.apiBusy) root.applyConnect(result)
+      if (result.error === "connect") root.sessionExpired()
+      else if (root.connected && root.expanded && !root.apiBusy) root.applyConnect(result)
     }
   }
 
@@ -676,8 +701,7 @@ Ui.Panel {
     onCompleted: result => {
       if (result.error) {
         if (result.error === "connect") {
-          root.connected = false
-          root.expanded = false
+          root.sessionExpired()
         } else if (view === root.tab || action === "connect" || action === "reconnect") {
           root.catalogStatus = result.error
         }
@@ -1272,6 +1296,16 @@ Ui.Panel {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: root.catalogStatus ? strings.t(root.catalogStatus) : ""
+          }
+
+          Copy {
+            // Cast and private-session devices can't be controlled through the Web API.
+            visible: root.usingConnect && root.hasPlayer && !root.remoteWritable
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            opacity: 0.72
+            font.pixelSize: Style.font.caption
+            text: strings.t("device_readonly")
           }
 
           Ui.PanelSeparator { Layout.fillWidth: true; visible: root.volumeSupported }

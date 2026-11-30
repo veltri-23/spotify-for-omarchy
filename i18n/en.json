@@ -1,6 +1,7 @@
 {
   "closed": "Open Spotify to start listening.",
   "idle": "Nothing playing",
+  "advertisement": "Advertisement",
   "open": "Open Spotify",
   "previous": "Previous track",
   "play": "Play",
@@ -33,6 +34,8 @@
   "response_too_large": "The service returned too much data.",
   "spotify_denied": "Spotify denied the request. Check Premium and the app’s user access.",
   "no_device": "Start Spotify on a device and try again.",
+  "session_expired": "Your Spotify sign-in expired. Reconnect from Search to control other devices.",
+  "device_readonly": "This device can’t be controlled from here. Use Spotify on that device.",
   "not_found": "Spotify couldn’t find that item. It may have been removed.",
   "player_restricted": "Spotify doesn’t allow that on this device right now.",
   "rate_limited": "Too many requests. Try again in a moment.",
