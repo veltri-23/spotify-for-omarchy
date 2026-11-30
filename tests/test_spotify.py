@@ -157,6 +157,12 @@ class BackendTest(unittest.TestCase):
     self.assertEqual(caught.exception.seconds, 42)
     self.assertEqual(spotify.error_key(caught.exception), "rate_limited")
 
+  def test_playing_an_album_keeps_shuffle_on(self):
+    self.api.on("GET", "/me/player", {"device": {"id": DEVICE, "name": "Desktop"}, "shuffle_state": True})
+    self.api.on("PUT", "/me/player/", b"X2TlNuQU8StuXakGyjpXYjTbcJA", "text/plain")
+    self.assertEqual(run("play", "album", "5" * 22, "0"), {})
+    self.assertEqual([call[1] for call in self.api.calls if call[0] == "PUT"], ["/me/player/play", "/me/player/shuffle"])
+
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
     self.assertEqual(run("library", "track", "0"), {"error": "request_failed"})

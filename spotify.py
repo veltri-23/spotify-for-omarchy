@@ -403,8 +403,12 @@ def queue():
 def play(kind, identifier, resume="0", context_kind="", context_id="", position=""):
   identifier = spotify_id(identifier)
   uri = f"spotify:{kind}:{identifier}"
+  keep_shuffle = False
   if kind in ("playlist", "album"):
     body = {"context_uri": uri}
+    # Starting a whole album or playlist turns Spotify's Shuffle off; put the
+    # listener's setting back once it plays.
+    keep_shuffle = player_state().get("shuffle", False)
   elif kind in ("track", "episode"):
     if kind == "track" and context_kind in ("album", "playlist"):
       context = spotify_id(context_id)
@@ -436,7 +440,13 @@ def play(kind, identifier, resume="0", context_kind="", context_id="", position=
           body["position_ms"] = position
   else:
     raise PanelError("request_failed")
-  return spotify("/me/player/play", body=body)
+  result = spotify("/me/player/play", body=body)
+  if keep_shuffle:
+    try:
+      toggle_setting("shuffle", "true")
+    except (HTTPError, URLError, PanelError):
+      pass  # Playback started; the refreshed state shows Shuffle as it is.
+  return result
 
 
 def skip_to(count):
