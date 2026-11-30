@@ -621,7 +621,7 @@ def load_pins():
 
 
 def pin(kind, identifier, title, image):
-  if kind not in ("playlist", "episode"):
+  if kind not in ("playlist", "album", "episode"):
     raise PanelError("request_failed")
   identifier = spotify_id(identifier)
   rows = load_pins()

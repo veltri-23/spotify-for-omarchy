@@ -542,7 +542,7 @@ ColumnLayout {
     margins: Style.space(7)
     closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
     readonly property var item: view.contextItem
-    readonly property bool pinnable: ["playlist", "episode"].includes(item?.kind) && view.ui.expanded
+    readonly property bool pinnable: ["playlist", "album", "episode"].includes(item?.kind) && view.ui.expanded
     background: Rectangle {
       radius: Style.space(8)
       color: Qt.tint(view.ui.surface, Qt.alpha(view.ui.foreground, 0.09))

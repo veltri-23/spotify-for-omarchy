@@ -134,6 +134,12 @@ class BackendTest(unittest.TestCase):
     self.assertEqual([call[:2] for call in self.api.calls], [("POST", "/me/player/next")] * 3)
     self.assertEqual(run("skip_to", "0"), {"error": "request_failed"})
 
+  def test_albums_can_be_pinned(self):
+    album = "4" * 22
+    pins = run("pin", "album", album, "Album", "")["pins"]
+    self.assertEqual([(pin["kind"], pin["id"]) for pin in pins], [("album", album)])
+    run("pin", "album", album, "Album", "")
+
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
     self.assertEqual(run("library", "track", "0"), {"error": "request_failed"})
