@@ -112,6 +112,12 @@ class BackendTest(unittest.TestCase):
     self.assertEqual(self.api.calls[-1][2], {"context_uri": "spotify:user:listener:collection",
                                              "offset": {"uri": "spotify:track:" + TRACK}})
 
+  def test_generated_playlist_mosaics_count_as_artwork(self):
+    mosaic = "https://mosaic.scdn.co/60/" + "ab67616d0000485194c0a1fd729e61f0f8216b51" * 4
+    item = {"type": "playlist", "id": "1" * 22, "name": "Hype", "images": [{"url": mosaic, "width": 60}]}
+    self.assertEqual(spotify.row(item)["image"], mosaic)
+    self.assertFalse(spotify.valid_image("https://example.com/image/" + "a" * 40))
+
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
     self.assertEqual(run("library", "track", "0"), {"error": "request_failed"})

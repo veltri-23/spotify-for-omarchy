@@ -214,8 +214,11 @@ Ui.Panel {
 
   function coverPath(url) { return coverFiles[url] ?? "" }
 
+  // Matches valid_image() in spotify.py: covers, newer CDN covers, and playlist mosaics.
+  readonly property var artworkUrl: /^https:\/\/(?:i\.scdn\.co\/image\/[0-9a-f]{40}|image-cdn-(?:ak|fa)\.spotifycdn\.com\/image\/[0-9a-f]{40}|mosaic\.scdn\.co\/(?:60|300|640)\/(?:[0-9a-f]{40}){1,4})$/
+
   function requestCover(url) {
-    if (!opened || !/^https:\/\/i\.scdn\.co\/image\/[0-9a-f]{40}$/.test(url)) return
+    if (!opened || !artworkUrl.test(url)) return
     if (coverFiles[url] !== undefined || coverMisses[url] || pendingCovers.includes(url) || coverProcess.urls.includes(url)) return
     pendingCovers = pendingCovers.slice(-23).concat(url)
     if (!coverProcess.running && !coverTimer.running) coverTimer.start()

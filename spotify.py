@@ -2,6 +2,7 @@
 """User-initiated Spotify Web API and LRCLIB requests for the shell panel."""
 
 from fcntl import flock, LOCK_EX
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -278,8 +279,14 @@ def cover_url(images):
   return min(urls, key=lambda image: image[0] if isinstance(image[0], int) else 9999)[1] if urls else ""
 
 
+# Spotify artwork hosts: covers, newer CDN covers, and the mosaics Spotify
+# generates for playlists without a cover of their own.
+IMAGE_URL = re.compile(r"https://(?:i\.scdn\.co/image/[0-9a-f]{40}|image-cdn-(?:ak|fa)\.spotifycdn\.com/image/[0-9a-f]{40}"
+                       r"|mosaic\.scdn\.co/(?:60|300|640)/(?:[0-9a-f]{40}){1,4})")
+
+
 def valid_image(url):
-  return isinstance(url, str) and bool(re.fullmatch(r"https://i\.scdn\.co/image/[0-9a-f]{40}", url))
+  return isinstance(url, str) and bool(IMAGE_URL.fullmatch(url))
 
 
 def row(item, kind=""):
@@ -824,7 +831,7 @@ def lyrics(title, artist, album, duration):
 def cached_cover(url):
   if not valid_image(url):
     return ""
-  key = url.rsplit("/", 1)[-1]
+  key = hashlib.sha1(url.encode()).hexdigest()
   for extension in ("jpg", "png"):
     target = COVER_CACHE / f"{key}.{extension}"
     try:
