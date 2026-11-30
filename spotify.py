@@ -37,6 +37,14 @@ class PanelError(Exception):
   pass
 
 
+class RateLimited(PanelError):
+  """Spotify asked the client to wait; `seconds` comes from its Retry-After header."""
+
+  def __init__(self, seconds):
+    super().__init__("rate_limited")
+    self.seconds = seconds
+
+
 def request(url, *, form=None, token=None, body=None, method=None, limit=512 * 1024, timeout=8):
   from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -235,6 +243,9 @@ def spotify(path, params=None, **options):
     content, _ = request(url, token=token, **options)
   except HTTPError as error:
     player = path.startswith("/me/player")
+    if error.code == 429:
+      wait = str((error.headers or {}).get("Retry-After") or "")
+      raise RateLimited(int(wait) if re.fullmatch(r"\d{1,5}", wait) else 0) from error
     if error.code == 404 and not player:
       raise PanelError("not_found") from error
     if error.code == 403 and player and spotify_reason(error) != "PREMIUM_REQUIRED":
@@ -957,5 +968,7 @@ if __name__ == "__main__":
     output = main(*sys.argv[1:])
   except (PanelError, OSError, URLError, ValueError, TypeError, KeyError, AttributeError) as error:
     output = {"error": error_key(error)}
+    if isinstance(error, RateLimited) and error.seconds:
+      output["retryAfter"] = error.seconds
   if output is not None:
     print(json.dumps(output, ensure_ascii=True))

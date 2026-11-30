@@ -443,6 +443,19 @@ Ui.Panel {
 
   function tr(key) { return strings.t(key) }
 
+  // Seconds Spotify asked to wait after rate limiting, when it said.
+  property int retryAfter: 0
+
+  function statusText(key) {
+    if (!key) return ""
+    if (key === "rate_limited" && retryAfter > 0) {
+      const minutes = Math.ceil(retryAfter / 60)
+      return retryAfter < 120 ? strings.t("rate_limited_seconds").arg(Commons.I18n.formatNumber(retryAfter))
+        : strings.t("rate_limited_minutes").arg(Commons.I18n.formatNumber(minutes))
+    }
+    return strings.t(key)
+  }
+
   function selectTab(name) {
     if (tab === name || apiBusy) return
     tab = name
@@ -754,6 +767,7 @@ Ui.Panel {
         if (result.error === "connect") {
           root.sessionExpired()
         } else if (view === root.tab || action === "connect" || action === "reconnect") {
+          root.retryAfter = result.retryAfter ?? 0
           root.catalogStatus = result.error
         }
         return
@@ -1367,7 +1381,7 @@ Ui.Panel {
             visible: root.catalogStatus !== ""
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: root.catalogStatus ? strings.t(root.catalogStatus) : ""
+            text: root.statusText(root.catalogStatus)
           }
 
           Copy {

@@ -147,6 +147,16 @@ class BackendTest(unittest.TestCase):
     run("preferences", "true", "false", "luke")
     self.assertTrue(spotify.load_preferences()["easterEggs"])
 
+  def test_rate_limit_reports_how_long_to_wait(self):
+    from email.message import Message
+    headers = Message()
+    headers["Retry-After"] = "42"
+    self.api.on("GET", "/me/tracks", spotify.HTTPError("https://api.spotify.com", 429, "", headers, io.BytesIO(b"")))
+    with self.assertRaises(spotify.RateLimited) as caught:
+      spotify.main("library", "track", "0")
+    self.assertEqual(caught.exception.seconds, 42)
+    self.assertEqual(spotify.error_key(caught.exception), "rate_limited")
+
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
     self.assertEqual(run("library", "track", "0"), {"error": "request_failed"})

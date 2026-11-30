@@ -591,7 +591,7 @@ ColumnLayout {
     text: {
       if (view.ui.apiBusy) return view.ui.tr(view.ui.apiAction === "connect" || view.ui.apiAction === "reconnect"
         ? "finish_browser" : "loading")
-      if (view.ui.catalogStatus) return view.ui.tr(view.ui.catalogStatus)
+      if (view.ui.catalogStatus) return view.ui.statusText(view.ui.catalogStatus)
       return view.ui.notice ? view.ui.tr(view.ui.notice) : ""
     }
   }
