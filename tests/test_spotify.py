@@ -163,6 +163,24 @@ class BackendTest(unittest.TestCase):
     self.assertEqual(run("play", "album", "5" * 22, "0"), {})
     self.assertEqual([call[1] for call in self.api.calls if call[0] == "PUT"], ["/me/player/play", "/me/player/shuffle"])
 
+  def test_censored_lyrics_are_restored(self):
+    record = {"syncedLyrics": "[00:15.11] Used to stare at the clock and sh-\n"
+                              "[00:32.03] N- know we be droppin' sh-\n"
+                              "[00:42.22] Then I'm f- this cash off\n"
+                              "[00:45.10] It's gon' be R-I-P, f**k it, s**t"}
+    lines = [line["text"] for line in spotify.lyric_payload(record, 200)["lines"] if line.get("text")]
+    self.assertEqual(lines, ["Used to stare at the clock and shit", "Nigga know we be droppin' shit",
+                             "Then I'm fuckin' this cash off", "It's gon' be R-I-P, fuck it, shit"])
+
+  def test_lyrics_that_were_never_censored_keep_their_hyphens(self):
+    record = {"syncedLyrics": "[03:26.78] I'm not afraid to pull a-, man, stop\n[03:30.00] H-A-H-A, sh-sh-shake it"}
+    lines = [line["text"] for line in spotify.lyric_payload(record, 240)["lines"] if line.get("text")]
+    self.assertEqual(lines, ["I'm not afraid to pull a-, man, stop", "H-A-H-A, sh-sh-shake it"])
+
+  def test_rows_say_whether_a_track_is_explicit(self):
+    self.assertTrue(spotify.row({"type": "track", "id": TRACK, "name": "x", "explicit": True})["explicit"])
+    self.assertFalse(spotify.row({"type": "track", "id": TRACK, "name": "x"})["explicit"])
+
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
     self.assertEqual(run("library", "track", "0"), {"error": "request_failed"})

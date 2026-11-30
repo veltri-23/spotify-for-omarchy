@@ -324,6 +324,7 @@ def row(item, kind=""):
     "playable": item.get("is_playable") is not False,
     # Tells apart versions of one song that share a title and artist.
     "album": clean(album.get("name")) if kind == "track" else "",
+    "explicit": item.get("explicit") is True,
   }
 
 
@@ -767,15 +768,82 @@ def break_marker(start):
   return {"text": "", "start": start, "instrumental": True}
 
 
+# LRCLIB often holds only a censored copy of a song's lyrics, masked ("f**k")
+# or cut short ("sh-"). Listeners want the words as sung, so a censored record
+# has them restored. A mask is restored only to a word that fits its letters
+# and length; a cut-off word maps to the usual word for its first letters.
+SWEARS = ("fuck", "fucking", "fuckin'", "fucked", "fucker", "fuckers", "motherfucker", "motherfuckers",
+          "motherfuckin'", "shit", "shitty", "bullshit", "bitch", "bitches", "nigga", "niggas", "ass", "asshole",
+          "damn", "dick", "pussy", "hoe", "hoes", "cunt", "cock")
+MASKED = re.compile(r"(?<![\w*#@])([A-Za-z']*[*#@]+[A-Za-z'*#@]*)(?![\w*#@])")
+CUT_OFF = re.compile(r"(?<![\w'-])([A-Za-z]{1,2})-(?=[\s,.!?;:)\"]|$)")
+CUT_OFF_WORDS = {"sh": "shit", "a": "ass", "b": "bitch", "n": "nigga", "f": "fuck", "fu": "fuck",
+                 "mf": "motherfucker", "p": "pussy", "d": "dick"}
+ONGOING = re.compile(r"(?i)\b(?:i'm|im|you're|we're|they're|he's|she's|it's|is|are|was|were|be|been|keep|stop)\s+$")
+
+
+def unmasked(token):
+  pattern = re.compile("".join("." if ch in "*#@" else re.escape(ch.lower()) for ch in token))
+  matches = [word for word in SWEARS if len(word) == len(token) and pattern.fullmatch(word)]
+  return matches[0] if matches else None
+
+
+def matching_case(word, original):
+  if len(original) > 1 and original.replace("-", "").isupper():
+    return word.upper()
+  return word[0].upper() + word[1:] if original[:1].isupper() else word
+
+
+def censored(text):
+  hits = sum(1 for token in MASKED.findall(text) if unmasked(token))
+  hits += sum(1 for token in CUT_OFF.findall(text) if token.lower() in CUT_OFF_WORDS)
+  return hits >= 2
+
+
+def uncensor(text):
+  def restore_mask(match):
+    word = unmasked(match.group(1))
+    return matching_case(word, match.group(1)) if word else match.group(0)
+
+  def restore_cut(match):
+    word = CUT_OFF_WORDS.get(match.group(1).lower())
+    if not word:
+      return match.group(0)
+    if word == "fuck" and ONGOING.search(text[:match.start()]):
+      word = "fuckin'"
+    return matching_case(word, match.group(1))
+
+  return CUT_OFF.sub(restore_cut, MASKED.sub(restore_mask, text))
+
+
+def restore_words(rows):
+  for row in rows:
+    words = row.get("words") or []
+    if words:
+      for word in words:
+        word["text"] = uncensor(word["text"])
+      row["text"] = "".join(word["text"] for word in words)
+    elif row.get("text"):
+      row["text"] = uncensor(row["text"])
+  return rows
+
+
 def lyric_payload(record, seconds):
   if record.get("instrumental") is True:
     return {"lines": [break_marker(0)], "timed": True}
+  # Judge one copy of the words: a record carries them up to three times.
+  source = next((record.get(key) for key in ("syncedLyrics", "plainLyrics", "lyricsfile")
+                 if isinstance(record.get(key), str) and record.get(key)), "")
+  restore = censored(source[:100000])
   rows = word_synced_lines(record) or lrc_lines(record.get("syncedLyrics"))
   if not any(row["text"] for row in rows):
     plain = record.get("plainLyrics")
     if not isinstance(plain, str) or not plain.strip():
       return {}
-    return {"lines": [{"text": line[:512]} for line in plain.strip()[:16000].splitlines()[:400]], "timed": False}
+    lines = [{"text": line[:512]} for line in plain.strip()[:16000].splitlines()[:400]]
+    return {"lines": restore_words(lines) if restore else lines, "timed": False}
+  if restore:
+    restore_words(rows)
 
   rows.sort(key=lambda row: row["start"])
   result = [break_marker(0)] if rows[0]["start"] >= 3000 else []
