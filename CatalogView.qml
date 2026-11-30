@@ -42,6 +42,20 @@ ColumnLayout {
     return true
   }
 
+  function activateHighlighted(enqueue) {
+    if (highlighted < 0 || highlighted >= ui.catalogRows.length) return false
+    activate(ui.catalogRows[highlighted], enqueue)
+    return true
+  }
+
+  // A new list starts with nothing highlighted.
+  Connections {
+    target: view.ui
+    function onTabChanged() { view.highlighted = -1 }
+    function onDetailStackChanged() { view.highlighted = -1 }
+    function onLibraryKindChanged() { view.highlighted = -1 }
+  }
+
   function activate(item, enqueue) {
     if (!item || ui.apiBusy) return
     if (enqueue) {
@@ -602,7 +616,7 @@ ColumnLayout {
 
 
   RowLayout {
-    visible: view.showRows && (view.ui.nextOffset > 0 || view.searching)
+    visible: view.showRows && (view.ui.nextOffset > 0 || view.searching || list.count > 0)
     spacing: Style.space(4)
     Layout.fillWidth: true
     Action {
@@ -613,7 +627,7 @@ ColumnLayout {
     }
     Item { Layout.fillWidth: true }
     Caption {
-      visible: view.searching && list.count > 0
+      visible: list.count > 0 && !["devices", "picker"].includes(view.ui.tab) && !view.ui.playlistEdit
       opacity: 0.58
       text: view.ui.tr("search_keys")
     }

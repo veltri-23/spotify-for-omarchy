@@ -899,6 +899,19 @@ Ui.Panel {
           event.accepted = true
           return
         }
+        // Arrow keys and Enter work in every list, not only beside the search field.
+        if (root.tab !== "now" && root.tab !== "styles" && (event.modifiers & ~Qt.ShiftModifier) === 0) {
+          const down = event.key === Qt.Key_Down
+          if ((down || event.key === Qt.Key_Up) && event.modifiers === Qt.NoModifier) {
+            if (catalog.moveResult(down ? 1 : -1)) event.accepted = true
+            return
+          }
+          if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+              && catalog.activateHighlighted((event.modifiers & Qt.ShiftModifier) !== 0)) {
+            event.accepted = true
+            return
+          }
+        }
         if (event.modifiers !== Qt.AltModifier) return
         switch (event.key) {
         case Qt.Key_Up: root.changeVolume(root.volumeValue + 0.05); break
