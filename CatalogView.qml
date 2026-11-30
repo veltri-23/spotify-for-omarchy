@@ -400,7 +400,8 @@ ColumnLayout {
             SpotifyCover {
               controller: view.ui
               visible: !result.device
-              url: result.item.image ?? ""
+              // Spotify lists an album's tracks without artwork; they share the album's.
+              url: result.item.image || (view.ui.detail?.kind === "album" ? view.ui.detail.image ?? "" : "")
               ink: view.ui.foreground
             }
             ColumnLayout {
