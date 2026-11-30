@@ -140,7 +140,7 @@ ColumnLayout {
 
         SpotifySeekRail {
           Layout.preferredWidth: option.availableWidth * 0.56
-          Layout.preferredHeight: Style.space(36)
+          Layout.preferredHeight: Style.space(40)
           bar: picker.controller.bar
           fillColor: picker.controller.foreground
           preset: option.modelData.preset

@@ -24,11 +24,13 @@ Item {
   signal released(real value)
   signal rightClicked()
 
-  readonly property bool hasBlade: !easterEgg && width >= Style.space(86)
+  readonly property bool hasBlade: !easterEgg && width >= Style.space(112)
     && ["luke", "anakin", "mace", "red"].includes(preset)
   readonly property bool illustrated: hasBlade || easterEgg
   readonly property color bladeColor: preset === "luke" ? "#54f889"
     : preset === "anakin" ? "#53b8ff" : preset === "mace" ? "#b77aff" : "#ff425e"
+  readonly property real hiltWidth: Math.min(Style.space(128), width * (preview ? 0.46 : 0.34), height * 4.8)
+  readonly property real rollHeight: Math.min(height * 0.76, Math.max(Style.space(16), (railEnd - railStart) * 0.063))
   readonly property real unit: Math.max(0.5, Math.min(Style.space(1), height / 36))
   readonly property real railStart: input.x + input.trackX(0)
   readonly property real railEnd: input.x + input.trackX(1)
@@ -38,11 +40,11 @@ Item {
   LayoutMirroring.enabled: false
   LayoutMirroring.childrenInherit: true
   implicitWidth: input.implicitWidth
-  implicitHeight: illustrated ? Math.max(input.implicitHeight, Style.space(36)) : input.implicitHeight
+  implicitHeight: illustrated ? Math.max(input.implicitHeight, Style.space(40)) : input.implicitHeight
 
   Ui.PanelSlider {
     id: input
-    x: root.hasBlade ? Style.space(38) : 0
+    x: root.hasBlade ? root.hiltWidth - Style.space(3) : 0
     width: root.width - x
     height: root.height
     // Opacity leaves the native slider's hit area, drag logic and wheel intact.
@@ -50,6 +52,46 @@ Item {
     onMoved: value => root.moved(value)
     onReleased: value => root.released(value)
     onRightClicked: root.rightClicked()
+  }
+
+  Image {
+    visible: root.hasBlade
+    source: visible ? "art/" + root.preset + ".webp" : ""
+    anchors.verticalCenter: parent.verticalCenter
+    width: root.hiltWidth
+    x: root.railStart - width + Style.space(3)
+    height: implicitHeight * width / Math.max(1, implicitWidth)
+    opacity: root.enabled || root.preview ? 1 : 0.6
+    mipmap: true
+  }
+
+  // Keep the original wrap fixed and reveal less of it as the ember advances.
+  Item {
+    id: roll
+
+    visible: root.easterEgg && width > 0
+    clip: true
+    x: root.tip
+    width: Math.max(0, root.railEnd - x)
+    height: root.height
+    opacity: Math.min(1, width / Style.space(10)) * (root.enabled || root.preview ? 1 : 0.6)
+
+    Image {
+      anchors.verticalCenter: parent.verticalCenter
+      x: root.railStart - roll.x
+      width: root.railEnd - root.railStart
+      height: root.rollHeight
+      source: roll.visible ? "art/blunt.webp" : ""
+      mipmap: true
+    }
+
+    Image {
+      anchors.verticalCenter: parent.verticalCenter
+      width: root.rollHeight * 0.72
+      height: root.rollHeight
+      source: roll.visible && roll.x > root.railStart + root.unit ? "art/blunt-tip.webp" : ""
+      mipmap: true
+    }
   }
 
   Canvas {
@@ -87,78 +129,6 @@ Item {
       ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
     }
 
-    function metal(ctx, x, y, w, h, finish) {
-      const palette = finish === "brass"
-        ? ["#7d4f24", "#f4d791", "#b9884b", "#50301b"]
-        : finish === "dark" ? ["#171c22", "#5b6469", "#252b34", "#111517"]
-        : ["#51606b", "#e9eff2", "#a2aeb5", "#444951"]
-      rounded(ctx, x, y, w, h, 1.1, ribbon(ctx, y, h, [
-        [0, palette[0]], [0.23, palette[1]], [0.49, palette[2]], [1, palette[3]]
-      ]))
-    }
-
-    function paintHilt(ctx, x, y, scale) {
-      ctx.save()
-      // Draw all hilts in a small coordinate system with the blade at x=43.
-      ctx.translate(x - 43 * scale, y)
-      ctx.scale(scale, scale)
-      metal(ctx, 0, -5, 43, 10, "dark")
-
-      switch (root.preset) {
-      case "luke":
-        metal(ctx, 0, -6, 7, 12, "silver")
-        metal(ctx, 7, -6, 19, 12, "dark")
-        for (let i = 9; i < 24; i += 3)
-          rounded(ctx, i, -5.2, 1.3, 10.4, 0.4, "#151a1e")
-        metal(ctx, 24, -6, 7, 12, "silver")
-        metal(ctx, 26, -8.5, 5, 4.6, "brass")
-        metal(ctx, 31, -3, 6, 6, "brass")
-        metal(ctx, 37, -6.5, 6, 13, "silver")
-        break
-      case "anakin":
-        metal(ctx, 0, -6, 43, 12, "silver")
-        for (let i = 3; i < 20; i += 3)
-          rounded(ctx, i, -4.5, 2.15, 9, 0.55, "#202832")
-        metal(ctx, 19, -7, 5, 14, "dark")
-        metal(ctx, 25, -5, 10, 10, "silver")
-        ctx.fillStyle = "#dce8ee"
-        ctx.beginPath()
-        ctx.moveTo(32, -6)
-        ctx.lineTo(40, -9)
-        ctx.lineTo(43, -6)
-        ctx.lineTo(43, -2.1)
-        ctx.lineTo(32, -3.1)
-        ctx.closePath()
-        ctx.fill()
-        rounded(ctx, 27, -5.5, 3.2, 2.6, 0.8, "#8d5f41")
-        break
-      case "mace":
-        metal(ctx, 0, -6.2, 42, 12.4, "silver")
-        metal(ctx, 0, -7, 4.5, 14, "brass")
-        rounded(ctx, 6, -3.2, 18, 6.4, 1.7, "#24222a")
-        for (const i of [9, 14, 19])
-          rounded(ctx, i, -2.4, 1.5, 4.8, 0.4, "#58535b")
-        metal(ctx, 24, -7, 4.3, 14, "brass")
-        metal(ctx, 29, -5, 6, 10, "dark")
-        metal(ctx, 35, -7.8, 8, 15.6, "brass")
-        rounded(ctx, 36.5, -5.2, 5, 10.4, 1.4, "#393036")
-        break
-      default:
-        metal(ctx, 0, -7, 6, 14, "silver")
-        metal(ctx, 7, -5.6, 19, 11.2, "dark")
-        for (let i = 9; i < 24; i += 3)
-          rounded(ctx, i, -5, 1.8, 10, 0.4, "#15171b")
-        metal(ctx, 25, -6, 8, 12, "silver")
-        metal(ctx, 27, -8.5, 6, 4.5, "dark")
-        rounded(ctx, 29, -7.7, 2, 1.8, 0.75, "#f4636c")
-        metal(ctx, 33, -7, 10, 14, "dark")
-        rounded(ctx, 39, -5.5, 4, 2.4, 0.5, "#636b71")
-      }
-
-      rounded(ctx, 42, -2.3, 1.8, 4.6, 0.8, root.bladeColor)
-      ctx.restore()
-    }
-
     function paintBlade(ctx, left, right, tip, y, u) {
       const color = root.bladeColor
       rounded(ctx, left, y - 0.8 * u, right - left, 1.6 * u, u, Qt.alpha(color, 0.20))
@@ -175,7 +145,6 @@ Item {
       }
 
       bloom(ctx, left, y, 10 * u, color, 0.64)
-      paintHilt(ctx, left, y, u)
       bloom(ctx, tip, y, 6.5 * u, color, 0.40)
       rounded(ctx, tip - 0.9 * u, y - 2.4 * u, 1.8 * u, 4.8 * u, u, "#fffdfb")
     }
@@ -189,31 +158,14 @@ Item {
       if (fade <= 0) return
       ctx.save()
       ctx.globalAlpha = fade
-      const top = y - 3.9 * u
-      const height = 7.8 * u
-      rounded(ctx, tip, top, remaining, height, 3 * u, ribbon(ctx, top, height, [
-        [0, "#81513a"], [0.28, "#cc9872"], [0.44, "#b67e56"], [0.82, "#79452c"], [1, "#52301f"]
-      ]))
-
-      const rollLength = Math.min(remaining, 18 * u)
-      rounded(ctx, right - rollLength, top + u, rollLength, height - 2 * u, 2 * u, "#9b684b")
-      rounded(ctx, right - 4 * u, top + 0.7 * u, 3 * u, height - 1.4 * u, 1.4 * u, "#523225")
-      rounded(ctx, tip + Math.min(4 * u, remaining), y - 1.9 * u, Math.max(0, remaining - 11 * u),
-        0.9 * u, 0.45 * u, "#d0a585")
-      if (remaining > 24 * u) {
-        ctx.beginPath()
-        ctx.moveTo(tip + 7 * u, y + 1.8 * u)
-        ctx.quadraticCurveTo(tip + remaining / 2, y + 2.6 * u, right - 10 * u, y - 1.7 * u)
-        ctx.strokeStyle = "#82513a"
-        ctx.lineWidth = 0.75 * u
-        ctx.stroke()
+      const height = root.rollHeight
+      const coal = "#f76a32"
+      bloom(ctx, tip + 2 * u, y, height * 0.63, coal, 0.64)
+      for (const [offset, size, strength] of [[-0.23, 1.2, 0.9], [0.06, 1.6, 0.92], [0.27, 0.8, 0.74]]) {
+        const center = y + height * offset
+        bloom(ctx, tip + 3.5 * u, center, size * 2.8 * u, coal, strength)
+        rounded(ctx, tip + 3 * u, center, size * u, size * u, u, Qt.alpha("#ffca78", strength))
       }
-
-      const stripe = Math.min(5 * u, remaining)
-      rounded(ctx, tip, top - 0.2 * u, stripe, height + 0.4 * u, 1.7 * u, "#574b47")
-      rounded(ctx, tip + 1.6 * u, top + 0.25 * u, Math.max(0, stripe - 1.6 * u), height - 0.5 * u, 1.1 * u, "#a04b34")
-      bloom(ctx, tip + 2.1 * u, y, 10 * u, "#ff6a38", 0.56)
-      rounded(ctx, tip + 2.2 * u, y - 2.8 * u, 1.6 * u, 5.6 * u, 0.75 * u, "#ffb267")
       ctx.restore()
     }
 
@@ -235,10 +187,10 @@ Item {
   Rectangle {
     id: ember
     visible: root.easterEgg && input.progress < 1
-    x: root.tip + root.unit
+    x: root.tip + 3 * root.unit
     anchors.verticalCenter: parent.verticalCenter
-    width: 2.1 * root.unit
-    height: 3.3 * root.unit
+    width: 1.5 * root.unit
+    height: 1.5 * root.unit
     radius: width / 2
     color: "#fff0bc"
     property real flicker: 0.7
