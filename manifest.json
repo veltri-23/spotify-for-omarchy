@@ -1,11 +1,13 @@
 {
   "schemaVersion": 1,
-  "id": "omarchy.spotify",
+  "id": "veltri.spotify",
   "name": "Spotify",
   "version": "1.8.1",
-  "author": "Omarchy",
+  "author": "veltri",
   "description": "Spotify playback controls",
-  "kinds": ["bar-widget"],
+  "kinds": [
+    "bar-widget"
+  ],
   "entryPoints": {
     "barWidget": "Panel.qml"
   },

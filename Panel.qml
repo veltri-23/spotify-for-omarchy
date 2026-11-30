@@ -12,7 +12,7 @@ import qs.Ui as Ui
 Ui.Panel {
   id: root
 
-  moduleName: "omarchy.spotify"
+  moduleName: "veltri.spotify"
   ipcTarget: moduleName
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
