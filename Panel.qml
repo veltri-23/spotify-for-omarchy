@@ -795,7 +795,7 @@ Ui.Panel {
           root.connectState = Object.assign({}, root.connectState, {
             device: Object.assign({}, root.connectState.device, { volume: Number(args[2]) })
           })
-        Qt.callLater(root.refreshConnect)
+        settleTimer.restart()
         break
       case "save_track":
         if (result.id === root.currentTrack?.id) {
@@ -911,6 +911,14 @@ Ui.Panel {
       if (root.usingConnect) root.connectClock = Date.now()
       else root.player?.positionChanged()
     }
+  }
+
+  // Spotify reports a remote device's new state about a second after a command
+  // succeeds; reading sooner put the old position or track back on screen.
+  Timer {
+    id: settleTimer
+    interval: 1200
+    onTriggered: root.refreshConnect()
   }
 
   Timer {
