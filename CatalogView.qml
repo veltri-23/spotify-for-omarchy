@@ -611,10 +611,8 @@ ColumnLayout {
       wrapMode: Text.Wrap
       text: view.ui.tr("disconnect_confirm")
     }
-    Action {
-      text: view.ui.tr("cancel")
-      onClicked: view.confirmDisconnect = false
-    }
+    // Cancel sits at the right, under the pointer that clicked the small
+    // Disconnect icon, so a double click can't confirm by accident.
     Action {
       text: view.ui.tr("disconnect")
       enabled: !view.ui.apiBusy
@@ -622,6 +620,10 @@ ColumnLayout {
         view.confirmDisconnect = false
         view.ui.api("disconnect")
       }
+    }
+    Action {
+      text: view.ui.tr("cancel")
+      onClicked: view.confirmDisconnect = false
     }
   }
 
