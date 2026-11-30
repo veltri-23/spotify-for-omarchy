@@ -105,6 +105,12 @@ class BackendTest(unittest.TestCase):
     self.assertEqual(run("play", "episode", "2" * 22, "0"), {})
     self.assertEqual(self.api.calls[-1][2], {"uris": ["spotify:episode:" + "2" * 22]})
 
+  def test_started_playback_is_not_reported_as_failed_when_shuffle_is_not_restored(self):
+    self.api.on("GET", "/me/player", {"device": {"id": DEVICE, "name": "Desktop"}, "shuffle_state": True})
+    self.api.on("PUT", "/me/player/play", b"", "text/plain")
+    self.api.on("PUT", "/me/player/shuffle", spotify.HTTPError("https://api.spotify.com", 429, "", {}, io.BytesIO(b"")))
+    self.assertEqual(run("play", "track", TRACK, "0", "", "", "1" * 22), {})
+
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
     self.assertEqual(run("library", "track", "0"), {"error": "request_failed"})

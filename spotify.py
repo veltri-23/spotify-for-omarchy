@@ -414,7 +414,12 @@ def play(kind, identifier, resume="0", context_kind="", context_id="", *followin
     raise PanelError("request_failed")
   result = spotify("/me/player/play", body=body)
   if restore_shuffle:
-    toggle_setting("shuffle", "true")
+    # Playback has started; a Shuffle that didn't come back shows in the
+    # refreshed player state rather than as a failed Play.
+    try:
+      toggle_setting("shuffle", "true")
+    except (HTTPError, URLError, PanelError):
+      pass
   return result
 
 
