@@ -533,7 +533,9 @@ Ui.Panel {
     apiProcess.view = tab
     catalogStatus = ""
     notice = ""
-    if (action === "search" || action === "library" || action === "browse" || action === "playlist_picker")
+    // browse ends with its edit mode, so its page is the third argument.
+    if (action === "browse") catalogPageOffset = Number(args[2])
+    else if (action === "search" || action === "library" || action === "playlist_picker")
       catalogPageOffset = Number(args[args.length - 1])
     invoke(apiProcess, [action, ...args])
   }
