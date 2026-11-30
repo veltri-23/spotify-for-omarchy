@@ -201,7 +201,17 @@ Ui.Panel {
   // monitor, and never shown over another open popup (the bar would close it).
   property bool miniOpen: false
   property bool miniArmed: false
-  readonly property bool miniHovered: button.tooltipHovered || (miniLoader.item?.containsMouse ?? false)
+  // Moving from the bar into its own popup sends the bar no leave, so the
+  // icon keeps reporting hover. Once the pointer has been in the card, only
+  // the card's hover counts until the icon is entered afresh.
+  property bool miniLeftIcon: false
+  readonly property bool miniCardHovered: miniLoader.item?.containsMouse ?? false
+  onMiniCardHoveredChanged: if (miniCardHovered) miniLeftIcon = true
+  Connections {
+    target: button
+    function onTooltipHoveredChanged() { if (button.tooltipHovered) root.miniLeftIcon = false }
+  }
+  readonly property bool miniHovered: (button.tooltipHovered && !miniLeftIcon) || miniCardHovered
   onMiniHoveredChanged: {
     if (miniHovered) {
       miniHide.stop()
@@ -212,7 +222,10 @@ Ui.Panel {
     }
   }
   onMiniOpenChanged: {
-    if (!miniOpen) return
+    if (!miniOpen) {
+      miniLeftIcon = false
+      return
+    }
     requestCover(artUrl)
     player?.positionChanged()
     if (expanded) refreshConnect()
@@ -1176,13 +1189,16 @@ Ui.Panel {
                 font.pixelSize: Style.space(24)
                 font.bold: true
               }
+              // The badge sits right beside the centered artist name. Nothing in
+              // the row fills, so the row stays as wide as its content.
               RowLayout {
+                id: artistRow
                 Layout.alignment: Qt.AlignHCenter
-                Layout.maximumWidth: parent.width
                 spacing: Style.space(7)
                 visible: root.artist !== ""
 
                 ExplicitBadge {
+                  id: nowBadge
                   visible: root.currentExplicit
                   ink: root.foreground
                   paper: root.cardColor
@@ -1190,8 +1206,8 @@ Ui.Panel {
                   size: Style.space(16)
                 }
                 Copy {
-                  Layout.fillWidth: true
-                  Layout.maximumWidth: implicitWidth
+                  Layout.preferredWidth: Math.min(implicitWidth, column.width
+                    - (nowBadge.visible ? nowBadge.width + artistRow.spacing : 0))
                   text: root.artist
                   opacity: 0.88
                   font.pixelSize: Style.font.title
