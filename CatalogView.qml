@@ -94,6 +94,7 @@ ColumnLayout {
   component Action: SpotifyControl {
     ink: view.ui.foreground
     highlightColor: view.ui.accent
+    onHighlight: view.ui.onAccent
   }
   component Entry: Controls.TextField {
     color: view.ui.foreground

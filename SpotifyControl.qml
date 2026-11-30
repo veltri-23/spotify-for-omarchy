@@ -8,6 +8,8 @@ Ui.Button {
   required property color ink
   required property color highlightColor
   property string tone: "plain"
+  // Icon color on the filled primary button; dark or light to read on the accent.
+  property color onHighlight: "#101b14"
   // An on/off setting such as Shuffle: on reads as a green icon with a dot,
   // so it stays distinct from the hover and focus tint.
   property bool toggle: false
@@ -18,7 +20,7 @@ Ui.Button {
   property bool keyboardFocus: false
 
   focusable: true
-  foreground: tone === "primary" ? "#101b14" : toggle && checked ? highlightColor : ink
+  foreground: tone === "primary" ? onHighlight : toggle && checked ? highlightColor : ink
   accent: highlightColor
   background: tone === "soft" ? Qt.alpha(ink, 0.075) : "transparent"
   radius: tone === "primary" ? height / 2 : Style.space(tone === "chip" ? 14 : 7)

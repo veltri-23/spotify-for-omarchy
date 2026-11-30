@@ -59,7 +59,21 @@ Ui.Panel {
 
   readonly property color foreground: bar?.foreground ?? Commons.Color.foreground
   readonly property color surface: bar?.background ?? Commons.Color.background
-  readonly property color accent: "#1ed760"
+  // Colors come from the cover: the accent is its most vivid hue made readable
+  // on the panel, or the theme's accent when the cover has no clear color.
+  property color accent: artPalette.accent
+  Behavior on accent { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
+  readonly property color onAccent: artPalette.onAccent
+  readonly property color cardColor: Commons.Color.popups.background
+  readonly property bool lightTheme: artPalette.luminance(cardColor) > 0.4
+  readonly property real coverSize: Math.round(Math.max(Style.space(140),
+    Math.min(Style.space(264), panel.availableCardHeight - Style.space(620))))
+  ArtPalette {
+    id: artPalette
+    source: root.coverPath(root.artUrl)
+    background: root.cardColor
+    fallback: Commons.Color.accent
+  }
   property var connectState: null
   property double connectClock: 0
   property double connectFetched: 0
@@ -947,6 +961,7 @@ Ui.Panel {
   component Action: SpotifyControl {
     ink: root.foreground
     highlightColor: root.accent
+    onHighlight: root.onAccent
   }
 
   // Quickshell interpolates MPRIS time locally. Read it only while visible.
@@ -1042,6 +1057,15 @@ Ui.Panel {
       }
       Keys.onSpacePressed: if (root.tab === "now") root.togglePlayback()
 
+      CoverGlow {
+        anchors.fill: parent
+        anchors.margins: -panel.padding
+        z: -1
+        radius: Style.cornerRadius
+        source: root.tab === "now" && root.hasPlayer ? root.coverPath(root.artUrl) : ""
+        strength: root.lightTheme ? 0.28 : 0.55
+      }
+
       ColumnLayout {
         id: column
         width: parent.width
@@ -1109,76 +1133,59 @@ Ui.Panel {
           Layout.fillWidth: true
           spacing: Style.space(14)
 
-          Rectangle {
+          ColumnLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: Style.space(132)
-            radius: Style.space(12)
-            color: Qt.alpha(root.foreground, 0.055)
-            border.color: Qt.alpha(root.foreground, 0.07)
-            border.width: 1
+            spacing: Style.space(14)
 
-            RowLayout {
-              anchors.fill: parent
-              anchors.margins: Style.space(12)
-              spacing: Style.space(15)
-              Rectangle {
-                Layout.preferredWidth: Style.space(108)
-                Layout.preferredHeight: Style.space(108)
-                color: Qt.alpha(root.foreground, 0.09)
+            CoverArt {
+              Layout.alignment: Qt.AlignHCenter
+              Layout.preferredWidth: root.coverSize
+              Layout.preferredHeight: root.coverSize
+              source: root.coverPath(root.artUrl)
+              ink: root.foreground
+            }
 
-                Copy {
-                  anchors.centerIn: parent
-                  visible: cover.status !== Image.Ready
-                  text: "󰝚"
-                  color: Qt.alpha(root.foreground, 0.5)
-                  font.pixelSize: Style.font.displayLarge
-                }
-                Image {
-                  id: cover
-                  anchors.fill: parent
-                  source: root.coverPath(root.artUrl)
-                  sourceSize.width: Style.space(204)
-                  sourceSize.height: Style.space(204)
-                  fillMode: Image.PreserveAspectFit
-                  asynchronous: true
-                }
-              }
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(4)
 
-              ColumnLayout {
+              Copy {
                 Layout.fillWidth: true
-                spacing: Style.space(5)
-
-                Copy {
-                  Layout.fillWidth: true
-                  text: root.usingConnect && root.remoteDevice?.title
-                    ? strings.t(root.playing ? "playing_on_device" : "on_device").arg(root.remoteDevice.title)
-                    : root.hasPlayer ? strings.t(root.playing ? "playing" : "paused") : ""
-                  visible: text !== ""
-                  color: root.playing ? root.accent : Qt.alpha(root.foreground, 0.74)
-                  font.pixelSize: Style.font.caption
-                  font.bold: true
-                }
-                Copy {
-                  Layout.fillWidth: true
-                  text: root.hasPlayer ? root.title || strings.t("idle") : strings.t(root.nativeApp ? "closed" : "native_required")
-                  wrapMode: Text.Wrap
-                  maximumLineCount: 2
-                  font.pixelSize: Style.space(20)
-                  font.bold: true
-                }
-                Copy {
-                  Layout.fillWidth: true
-                  visible: text !== ""
-                  text: root.artist
-                  opacity: 0.88
-                }
-                Copy {
-                  Layout.fillWidth: true
-                  visible: text !== ""
-                  text: root.album
-                  opacity: 0.66
-                  font.pixelSize: Style.font.caption
-                }
+                horizontalAlignment: Text.AlignHCenter
+                text: root.usingConnect && root.remoteDevice?.title
+                  ? strings.t(root.playing ? "playing_on_device" : "on_device").arg(root.remoteDevice.title)
+                  : root.hasPlayer ? strings.t(root.playing ? "playing" : "paused") : ""
+                visible: text !== ""
+                color: root.playing ? root.accent : Qt.alpha(root.foreground, 0.74)
+                font.pixelSize: Style.font.caption
+                font.bold: true
+                font.capitalization: Font.AllUppercase
+                font.letterSpacing: Style.space(1)
+              }
+              Copy {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: root.hasPlayer ? root.title || strings.t("idle") : strings.t(root.nativeApp ? "closed" : "native_required")
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                font.pixelSize: Style.space(24)
+                font.bold: true
+              }
+              Copy {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                visible: text !== ""
+                text: root.artist
+                opacity: 0.88
+                font.pixelSize: Style.font.title
+              }
+              Copy {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                visible: text !== ""
+                text: root.album
+                opacity: 0.6
+                font.pixelSize: Style.font.caption
               }
             }
           }
@@ -1420,7 +1427,8 @@ Ui.Panel {
               visible: root.lyricsVisible && root.hasLyrics
               Layout.fillWidth: true
               Layout.preferredHeight: Math.max(Style.space(76),
-                Math.min(Style.space(218), panel.availableCardHeight - Style.space((root.showPosition ? 494 : 451) + (root.favorites.length ? 40 : 0))))
+                Math.min(Style.space(240), panel.availableCardHeight - root.coverSize
+                  - Style.space((root.showPosition ? 474 : 431) + (root.favorites.length ? 40 : 0))))
               model: root.lyricLines
               timed: root.followTime
               elapsed: root.position * 1000

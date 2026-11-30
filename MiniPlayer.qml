@@ -120,6 +120,7 @@ Ui.PopupCard {
       SpotifyControl {
         ink: mini.ui.foreground
         highlightColor: mini.ui.accent
+        onHighlight: mini.ui.onAccent
         iconText: "󰒮"
         tooltipText: mini.ui.tr("previous")
         enabled: mini.ui.canPrevious && (!mini.ui.usingConnect || !mini.ui.apiBusy)
@@ -128,6 +129,7 @@ Ui.PopupCard {
       SpotifyControl {
         ink: mini.ui.foreground
         highlightColor: mini.ui.accent
+        onHighlight: mini.ui.onAccent
         tone: "primary"
         Layout.preferredWidth: Style.space(38)
         Layout.preferredHeight: Style.space(38)
@@ -140,6 +142,7 @@ Ui.PopupCard {
       SpotifyControl {
         ink: mini.ui.foreground
         highlightColor: mini.ui.accent
+        onHighlight: mini.ui.onAccent
         iconText: "󰒭"
         tooltipText: mini.ui.tr("next")
         enabled: mini.ui.canNext && (!mini.ui.usingConnect || !mini.ui.apiBusy)
