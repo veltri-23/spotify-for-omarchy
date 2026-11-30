@@ -205,7 +205,7 @@ Ui.Panel {
   // icon keeps reporting hover. Once the pointer has been in the card, only
   // the card's hover counts until the icon is entered afresh.
   property bool miniLeftIcon: false
-  readonly property bool miniCardHovered: miniLoader.item?.containsMouse ?? false
+  readonly property bool miniCardHovered: miniLoader.item?.pointerInside ?? false
   onMiniCardHoveredChanged: if (miniCardHovered) miniLeftIcon = true
   Connections {
     target: button
@@ -226,6 +226,8 @@ Ui.Panel {
       miniLeftIcon = false
       return
     }
+    // The panel loads the account on first open; the mini player may come first.
+    if (!accountKnown) refreshAccount()
     requestCover(artUrl)
     player?.positionChanged()
     if (expanded) refreshConnect()
@@ -390,7 +392,10 @@ Ui.Panel {
       progressStyle = result.preferences.progressStyle ?? "standard"
       easterEggs = result.preferences.easterEggs ?? true
     }
-    if (!opened) return
+    if (!opened) {
+      if (miniOpen && expanded) Qt.callLater(refreshConnect)
+      return
+    }
     Qt.callLater(currentSaved)
     if (tab === "now") {
       requestCover(artUrl)

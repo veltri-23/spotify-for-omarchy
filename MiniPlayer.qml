@@ -15,8 +15,47 @@ Ui.PopupCard {
   readonly property string family: ui.bar?.fontFamily ?? Style.font.family
 
   triggerMode: "hover"
+
+  // Leaving the popup onto an app window sends it no leave event, so its own
+  // hover can stay set after the pointer has gone. Watch motion instead: the
+  // pointer last seen at a side or bottom edge and then still has left, and
+  // five quiet seconds end it regardless.
+  readonly property bool pointerInside: motion.hovered && !pointerGone
+  property bool pointerGone: false
+  property double lastMotion: 0
+  property bool lastNearEdge: false
+
+  onOpenChanged: pointerGone = false
+
   contentWidth: fittedContentWidth(Style.space(312))
   contentHeight: fittedContentHeight(layout.implicitHeight)
+
+  // Covers the whole card, padding included, to follow the pointer in it.
+  Item {
+    anchors.fill: parent
+    anchors.margins: -mini.padding
+
+    Timer {
+      interval: 250
+      repeat: true
+      running: mini.open && motion.hovered && !mini.pointerGone
+      onTriggered: {
+        const quiet = Date.now() - mini.lastMotion
+        if ((mini.lastNearEdge && quiet > 250) || quiet > 5000) mini.pointerGone = true
+      }
+    }
+
+    HoverHandler {
+      id: motion
+      onPointChanged: {
+        const edge = Style.space(14)
+        const at = point.position
+        mini.lastMotion = Date.now()
+        mini.pointerGone = false
+        mini.lastNearEdge = at.x < edge || at.x > parent.width - edge || at.y > parent.height - edge
+      }
+    }
+  }
 
   ColumnLayout {
     id: layout
