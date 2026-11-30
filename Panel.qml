@@ -685,18 +685,18 @@ Ui.Panel {
             onClicked: root.selectTab("now")
           }
           Action {
-            text: strings.t("search")
-            accent: root.accent
-            selected: root.tab === "search"
-            enabled: !root.apiBusy
-            onClicked: root.selectTab("search")
-          }
-          Action {
             text: strings.t("library")
             accent: root.accent
             selected: root.tab === "library"
             enabled: !root.apiBusy
             onClicked: root.selectTab("library")
+          }
+          Action {
+            text: strings.t("search")
+            accent: root.accent
+            selected: root.tab === "search"
+            enabled: !root.apiBusy
+            onClicked: root.selectTab("search")
           }
         }
 
