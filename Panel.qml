@@ -940,8 +940,11 @@ Ui.Panel {
           root.backInPanel()
         else root.close()
       }
-      Keys.onReturnPressed: {
+      // A specific key handler runs before onPressed and claims the key, so
+      // outside Now Playing hand Enter on to the list handling below.
+      Keys.onReturnPressed: event => {
         if (root.tab === "now") root.togglePlayback()
+        else event.accepted = false
       }
       Keys.onPressed: event => {
         if (event.modifiers === Qt.ControlModifier && event.key === Qt.Key_F) {
