@@ -30,7 +30,6 @@
   "disconnect_confirm": "Disconnect your Spotify account from this panel? You’ll need your Client ID to sign in again.",
   "query": "Search Spotify",
   "no_results": "No results found.",
-  "active_device": "Plays on your active Spotify device",
   "request_failed": "Couldn’t complete the request. Try again.",
   "response_too_large": "The service returned too much data.",
   "spotify_denied": "Spotify denied the request. Check Premium and the app’s user access.",
@@ -121,11 +120,9 @@
   "search_keys": "↑ ↓ Select · Enter Open · Shift+Enter Queue",
   "paused": "Paused",
   "progress_style": "Progress bar style",
-  "progress_style_hint": "Choose how the progress bar looks.",
   "style_standard": "Standard",
   "style_luke": "Luke · Green",
   "style_anakin": "Anakin · Blue",
   "style_mace": "Mace · Purple",
-  "style_red": "Crimson · Red",
-  "selected_style": "Selected"
+  "style_red": "Crimson · Red"
 }
