@@ -1,5 +1,6 @@
 """Backend tests: run spotify.py against a fake Spotify API, no network or account."""
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -81,6 +82,28 @@ class BackendTest(unittest.TestCase):
       for action in actions:
         with self.subTest(body=content, action=action[0]):
           self.assertNotIn("error", run(*action) or {})
+
+  def test_errors_name_the_actual_problem(self):
+    def refusal(code, reason=""):
+      body = json.dumps({"error": {"status": code, "reason": reason}}).encode()
+      return spotify.HTTPError("https://api.spotify.com", code, "", {}, io.BytesIO(body))
+    album = "1" * 22
+    self.api.on("GET", "/albums/", refusal(404))
+    self.assertEqual(run("browse", "album", album, "0"), {"error": "not_found"})
+    self.api.on("POST", "/me/player/next", refusal(404))
+    self.assertEqual(run("remote_action", "next", DEVICE), {"error": "no_device"})
+    self.api.on("POST", "/me/player/previous", refusal(403, "UNKNOWN"))
+    self.assertEqual(run("remote_action", "previous", DEVICE), {"error": "player_restricted"})
+    self.api.on("PUT", "/me/player/play", refusal(403, "PREMIUM_REQUIRED"))
+    self.assertEqual(run("remote_action", "play", DEVICE), {"error": "spotify_denied"})
+    self.api.on("GET", "/playlists/", refusal(404))
+    self.assertEqual(run("browse", "playlist", album, "0"), {"error": "playlist_limited"})
+
+  def test_episode_plays_from_the_start_when_its_saved_position_is_unavailable(self):
+    self.api.on("GET", "/episodes/", spotify.HTTPError("https://api.spotify.com", 404, "", {}, io.BytesIO(b"")))
+    self.api.on("PUT", "/me/player/play", b"", "text/plain")
+    self.assertEqual(run("play", "episode", "2" * 22, "0"), {})
+    self.assertEqual(self.api.calls[-1][2], {"uris": ["spotify:episode:" + "2" * 22]})
 
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")

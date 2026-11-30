@@ -217,11 +217,30 @@ def reconnect():
 
 
 
+def spotify_reason(error):
+  try:
+    detail = json.loads(error.read(4096) or b"{}").get("error") or {}
+  except (OSError, ValueError, AttributeError):
+    return ""
+  return detail.get("reason", "") if isinstance(detail, dict) else ""
+
+
 def spotify(path, params=None, **options):
   url = API + path
   if params:
     url += "?" + urlencode(params)
-  content, _ = request(url, token=access_token(), **options)
+  token = access_token()
+  try:
+    content, _ = request(url, token=token, **options)
+  except HTTPError as error:
+    player = path.startswith("/me/player")
+    if error.code == 404 and not player:
+      raise PanelError("not_found") from error
+    if error.code == 403 and player and spotify_reason(error) != "PREMIUM_REQUIRED":
+      # Skipping past the start of a context, seeking an ad, and similar
+      # commands the device refuses right now.
+      raise PanelError("player_restricted") from error
+    raise
   if not content:
     return {}
   writing = (options.get("method") or ("PUT" if options.get("body") is not None else "GET")) != "GET"
@@ -330,8 +349,8 @@ def browse(kind, identifier, offset="0", mode=""):
     try:
       meta = spotify(f"/playlists/{identifier}", {"fields": "snapshot_id"}) if mode == "edit" else {}
       data = spotify(f"/playlists/{identifier}/items", params)
-    except HTTPError as error:
-      if error.code in (403, 404):
+    except (HTTPError, PanelError) as error:
+      if getattr(error, "code", None) == 403 or str(error) == "not_found":
         raise PanelError("playlist_limited") from error
       raise
     result = page_result(data, lambda item: (item or {}).get("item") or (item or {}).get("track"), offset=start)
@@ -379,8 +398,14 @@ def play(kind, identifier, resume="0", context_kind="", context_id="", *followin
       else:
         position = int(resume) if re.fullmatch(r"\d{1,8}", resume) else 0
         if position == 0:
-          data = spotify(f"/episodes/{identifier}")
-          point = (data or {}).get("resume_point") or {}
+          # The saved position is a convenience; without it the episode starts at 0.
+          try:
+            data = spotify(f"/episodes/{identifier}")
+          except (HTTPError, URLError, ValueError, PanelError) as error:
+            if isinstance(error, PanelError) and str(error) == "connect":
+              raise
+            data = {}
+          point = (data if isinstance(data, dict) else {}).get("resume_point") or {}
           if not point.get("fully_played") and type(point.get("resume_position_ms")) is int:
             position = point["resume_position_ms"]
         if 0 < position <= 24 * 3600000:
@@ -755,11 +780,16 @@ def lyrics(title, artist, album, duration):
     def normalize(name):
       return " ".join(str(name or "").casefold().split())
 
-    matches = json_request(base + "/v2/search?" + urlencode({
-      "track_name": fields["track_name"], "artist_name": fields["artist_name"],
-    }))
+    try:
+      matches = json_request(base + "/v2/search?" + urlencode({
+        "track_name": fields["track_name"], "artist_name": fields["artist_name"],
+      }))
+    except HTTPError as error:
+      if error.code == 404:
+        raise PanelError("no_lyrics") from error
+      raise
     candidates = []
-    for match in matches[:20]:
+    for match in matches[:20] if isinstance(matches, list) else []:
       if not isinstance(match, dict) or normalize(match.get("trackName")) != normalize(title):
         continue
       if normalize(match.get("artistName")) != normalize(artist):
@@ -782,7 +812,12 @@ def lyrics(title, artist, album, duration):
     if not candidates:
       raise PanelError("no_lyrics")
     record_id = min(candidates)[3]
-    payload = json_request(f"{base}/get/{record_id}", limit=256 * 1024)
+    try:
+      payload = json_request(f"{base}/get/{record_id}", limit=256 * 1024)
+    except HTTPError as error:
+      if error.code == 404:
+        raise PanelError("no_lyrics") from error
+      raise
   result = lyric_payload(payload, seconds)
   if not result:
     raise PanelError("no_lyrics")
