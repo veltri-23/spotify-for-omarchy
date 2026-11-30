@@ -77,11 +77,13 @@ ColumnLayout {
   }
   RowLayout {
     Layout.fillWidth: true
-    visible: view.ui.connected && !view.ui.expanded
+    visible: view.ui.connected && (!view.ui.expanded
+      || (view.ui.tab === "library" && (!view.ui.historyAccess || !view.ui.playlistAccess))
+      || (view.ui.tab === "search" && !view.ui.saveAccess))
     Caption {
       Layout.fillWidth: true
       wrapMode: Text.Wrap
-      text: view.ui.tr("upgrade_access")
+      text: view.ui.tr(view.ui.expanded ? "upgrade_edit_access" : "upgrade_access")
     }
     Action {
       text: view.ui.tr("reconnect")
@@ -116,7 +118,8 @@ ColumnLayout {
     spacing: Style.space(3)
     Repeater {
       model: view.ui.tab === "library"
-        ? [["pinned", "pinned"], ["playlist", "playlists"], ["track", "liked_songs"], ["album", "albums"],
+        ? [["pinned", "pinned"], ["history", "recently_played"], ["playlist", "playlists"],
+           ["track", "liked_songs"], ["album", "albums"],
            ["show", "podcasts"], ["episode", "saved_episodes"]]
         : [["track", "songs"], ["album", "albums"], ["artist", "artists"], ["playlist", "playlists"],
            ["show", "podcasts"], ["episode", "episodes"]]
@@ -133,20 +136,24 @@ ColumnLayout {
   }
 
   RowLayout {
-    visible: view.showRows && (view.ui.detail || view.ui.tab === "queue" || view.ui.tab === "devices")
+    visible: view.showRows && (view.ui.detail || ["queue", "devices", "picker"].includes(view.ui.tab))
     Layout.fillWidth: true
     spacing: Style.space(6)
     Action {
-      visible: !!view.ui.detail
+      visible: !!view.ui.detail || view.ui.tab === "picker"
       text: view.ui.tr("back")
       enabled: !view.ui.apiBusy
-      onClicked: view.ui.goBack()
+      onClicked: {
+        if (view.ui.tab === "picker") view.ui.selectTab(view.ui.pickerReturn)
+        else view.ui.goBack()
+      }
     }
     Caption {
       Layout.fillWidth: true
       font.pixelSize: Style.font.subtitle
       font.bold: true
-      text: view.ui.detail?.title ?? view.ui.tr(view.ui.tab === "queue" ? "up_next" : "play_on")
+      text: view.ui.detail?.title ?? view.ui.tr(view.ui.tab === "queue" ? "up_next"
+        : view.ui.tab === "picker" ? "add_to_playlist" : "play_on")
     }
     Action {
       visible: !!view.ui.detail && (view.ui.detail.kind === "album" || view.ui.detail.kind === "playlist")
@@ -155,10 +162,82 @@ ColumnLayout {
       onClicked: view.ui.playFromCatalog(view.ui.detail, false)
     }
     Action {
-      visible: !view.ui.detail
+      visible: view.ui.detail?.kind === "playlist" && view.ui.playlistAccess
+      text: view.ui.tr(view.ui.playlistEdit ? "done" : "edit_playlist")
+      enabled: !view.ui.apiBusy
+      onClicked: view.ui.editPlaylist()
+    }
+    Action {
+      visible: !view.ui.detail && view.ui.tab !== "picker"
       text: view.ui.tr("refresh")
       enabled: !view.ui.apiBusy
       onClicked: view.ui.loadView()
+    }
+  }
+
+  Caption {
+    visible: view.showRows && view.ui.tab === "picker" && !!view.ui.pendingPlaylistItem
+    Layout.fillWidth: true
+    text: view.ui.pendingPlaylistItem?.title ?? ""
+  }
+  RowLayout {
+    visible: view.showRows && view.ui.playlistAccess && (
+      view.ui.tab === "picker" || (view.ui.tab === "library" && !view.ui.detail && view.ui.libraryKind === "playlist"))
+    Layout.fillWidth: true
+    Entry {
+      id: createName
+      Layout.fillWidth: true
+      placeholderText: view.ui.tr("new_playlist_name")
+      maximumLength: 100
+      onAccepted: if (text.trim() && !view.ui.apiBusy) createButton.clicked()
+    }
+    Action {
+      id: createButton
+      text: view.ui.tr(view.ui.tab === "picker" ? "create_and_add" : "create_private")
+      enabled: !!createName.text.trim() && !view.ui.apiBusy
+      onClicked: {
+        view.ui.api("create_playlist", createName.text.trim())
+        createName.clear()
+      }
+    }
+  }
+  RowLayout {
+    visible: view.showRows && view.ui.playlistEdit && !!view.ui.detail
+    Layout.fillWidth: true
+    Entry {
+      id: renameName
+      Layout.fillWidth: true
+      placeholderText: view.ui.detail?.title ?? ""
+      maximumLength: 100
+      onAccepted: if (text.trim() && !view.ui.apiBusy) renameButton.clicked()
+    }
+    Action {
+      id: renameButton
+      text: view.ui.tr("rename")
+      enabled: !!renameName.text.trim() && !view.ui.apiBusy
+      onClicked: {
+        view.ui.api("rename_playlist", view.ui.detail.id, renameName.text.trim())
+        renameName.clear()
+      }
+    }
+  }
+  RowLayout {
+    visible: view.showRows && view.ui.playlistEdit && !!view.ui.pendingRemove
+    Layout.fillWidth: true
+    Caption {
+      Layout.fillWidth: true
+      wrapMode: Text.Wrap
+      text: view.ui.tr("remove_playlist_copies").arg(view.ui.pendingRemove?.title ?? "")
+    }
+    Action {
+      text: view.ui.tr("cancel")
+      enabled: !view.ui.apiBusy
+      onClicked: view.ui.pendingRemove = null
+    }
+    Action {
+      text: view.ui.tr("remove")
+      enabled: !view.ui.apiBusy
+      onClicked: view.ui.removePlaylistTrack(view.ui.pendingRemove)
     }
   }
 
@@ -213,6 +292,9 @@ ColumnLayout {
       readonly property var item: modelData
       readonly property bool device: view.ui.tab === "devices"
       readonly property bool queued: view.ui.tab === "queue"
+      readonly property bool picker: view.ui.tab === "picker"
+      readonly property bool editing: view.ui.playlistEdit
+      readonly property bool normal: !queued && !picker && !editing
       readonly property bool browsable: ["playlist", "album", "artist", "show"].includes(item.kind)
       readonly property bool playable: ["playlist", "album", "track", "episode"].includes(item.kind) && item.playable
       readonly property bool canQueue: ["track", "episode"].includes(item.kind) && item.playable
@@ -243,33 +325,74 @@ ColumnLayout {
           onClicked: view.ui.api("transfer", result.item.id)
         }
         Action {
-          visible: result.browsable && !result.queued
+          visible: result.browsable && result.normal
           text: view.ui.tr("browse")
           enabled: !view.ui.apiBusy
           onClicked: view.ui.browseItem(result.item)
         }
         Action {
-          visible: result.playable && !result.queued
+          visible: result.playable && result.normal
           text: view.ui.tr(result.item.resume ? "resume" : "play")
           enabled: !view.ui.apiBusy
           onClicked: view.ui.playFromCatalog(result.item, true)
         }
         Action {
-          visible: result.canQueue && !result.queued
+          visible: result.canQueue && result.normal
           text: "+"
           Accessible.name: view.ui.tr("add_to_queue")
           enabled: !view.ui.apiBusy
           onClicked: view.ui.api("enqueue", result.item.kind, result.item.id)
         }
         Action {
-          visible: result.item.kind === "playlist" && view.ui.expanded
+          visible: result.item.kind === "playlist" && view.ui.expanded && !result.picker && !result.editing
           iconText: view.ui.isPinned(result.item.id) ? "󰐃" : "󰤱"
           Accessible.name: view.ui.tr(view.ui.isPinned(result.item.id) ? "unpin" : "pin")
           enabled: !view.ui.apiBusy
           onClicked: view.ui.api("pin", result.item.id, result.item.title, result.item.image)
         }
         Action {
-          visible: !!result.item.url
+          visible: result.normal && result.canQueue
+          iconText: "󰲹"
+          tooltipText: view.ui.tr("add_to_playlist")
+          Accessible.name: view.ui.tr("add_to_playlist")
+          enabled: !view.ui.apiBusy
+          onClicked: view.ui.choosePlaylist(result.item)
+        }
+        Action {
+          visible: result.picker && !!view.ui.pendingPlaylistItem
+          text: view.ui.tr("add")
+          enabled: !view.ui.apiBusy
+          onClicked: {
+            const item = view.ui.pendingPlaylistItem
+            view.ui.api("playlist_add", result.item.id, item.kind, item.id)
+          }
+        }
+        Action {
+          visible: result.editing && result.item.playlistIndex !== undefined
+          iconText: "󰁝"
+          tooltipText: view.ui.tr("move_up")
+          Accessible.name: view.ui.tr("move_up")
+          enabled: !view.ui.apiBusy && !!view.ui.playlistSnapshot && result.item.playlistIndex > 0
+          onClicked: view.ui.movePlaylistTrack(result.item, "up")
+        }
+        Action {
+          visible: result.editing && result.item.playlistIndex !== undefined
+          iconText: "󰁅"
+          tooltipText: view.ui.tr("move_down")
+          Accessible.name: view.ui.tr("move_down")
+          enabled: !view.ui.apiBusy && !!view.ui.playlistSnapshot && result.item.playlistIndex < view.ui.playlistTotal - 1
+          onClicked: view.ui.movePlaylistTrack(result.item, "down")
+        }
+        Action {
+          visible: result.editing && ["track", "episode"].includes(result.item.kind)
+          iconText: "󰆴"
+          tooltipText: view.ui.tr("remove")
+          Accessible.name: view.ui.tr("remove")
+          enabled: !view.ui.apiBusy && !!view.ui.playlistSnapshot
+          onClicked: view.ui.pendingRemove = result.item
+        }
+        Action {
+          visible: !!result.item.url && !result.picker
           text: "󰏌"
           Accessible.name: view.ui.tr("open_in_spotify")
           onClicked: view.ui.openItem(result.item)

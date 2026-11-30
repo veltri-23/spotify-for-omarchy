@@ -31,7 +31,7 @@ Ui.Panel {
     }
     return webPlayer
   }
-  readonly property bool playing: !!player?.isPlaying
+  readonly property bool playing: usingConnect ? !!connectState?.playing : !!player?.isPlaying
 
   function openSpotify(url = "") {
     close()
@@ -63,27 +63,68 @@ Ui.Panel {
   readonly property color foreground: bar?.foreground ?? Commons.Color.foreground
   readonly property color surface: bar?.background ?? Commons.Color.background
   readonly property color accent: "#1ed760"
-  readonly property string title: player?.trackTitle.slice(0, 160) ?? ""
-  readonly property string artist: player?.trackArtist.slice(0, 160) ?? ""
-  readonly property string album: player?.trackAlbum.slice(0, 160) ?? ""
-  readonly property string artUrl: player?.trackArtUrl ?? ""
-  readonly property string trackKey: JSON.stringify([player?.metadata["mpris:trackid"] ?? "", title, artist, album])
-  readonly property real duration: player?.length ?? 0
-  readonly property real position: player?.position ?? 0
-  readonly property bool showPosition: duration > 0 && !!player?.positionSupported
-  readonly property bool canSeek: showPosition && !!player?.canSeek
+  property var connectState: null
+  property double connectClock: 0
+  property double connectFetched: 0
+  readonly property var remoteDevice: connectState?.device ?? null
+  readonly property bool usingConnect: !!remoteDevice && (!remoteDevice.local || !player)
+  readonly property bool remoteWritable: !!remoteDevice?.id && !remoteDevice.restricted
+  readonly property var remoteItem: connectState?.current ?? null
+  readonly property bool hasPlayer: usingConnect ? !!remoteItem : !!player
+  readonly property string title: usingConnect ? remoteItem?.title ?? "" : player?.trackTitle.slice(0, 160) ?? ""
+  readonly property string artist: usingConnect ? remoteItem?.subtitle ?? "" : player?.trackArtist.slice(0, 160) ?? ""
+  readonly property string album: usingConnect ? connectState?.album ?? "" : player?.trackAlbum.slice(0, 160) ?? ""
+  readonly property string artUrl: usingConnect ? remoteItem?.image ?? "" : player?.trackArtUrl ?? ""
+  readonly property var currentTrack: {
+    if (usingConnect) return remoteItem?.kind === "track" ? remoteItem : null
+    const meta = player?.metadata
+    const source = String(meta?.["xesam:url"] ?? meta?.["mpris:trackid"] ?? "")
+    const id = /(?:^|\/)track[/:]([A-Za-z0-9]{22})$/.exec(source)?.[1]
+      ?? /^spotify:track:([A-Za-z0-9]{22})$/.exec(source)?.[1]
+    return id ? { id: id, kind: "track", title: title } : null
+  }
+  readonly property string trackKey: JSON.stringify([usingConnect ? remoteDevice?.id : "", usingConnect ? remoteItem?.id : player?.metadata["mpris:trackid"],
+    title, artist, album])
+  readonly property real duration: usingConnect ? (connectState?.duration ?? 0) / 1000 : player?.length ?? 0
+  readonly property real position: usingConnect
+    ? Math.min(duration, ((connectState?.position ?? 0) + (playing ? Math.max(0, connectClock - connectFetched) : 0)) / 1000)
+    : player?.position ?? 0
+  readonly property bool showPosition: duration > 0 && (usingConnect || !!player?.positionSupported)
+  readonly property bool canSeek: showPosition && (usingConnect
+    ? remoteWritable && !connectState.disallows?.seeking : !!player?.canSeek)
+  readonly property bool canToggle: usingConnect ? hasPlayer && remoteWritable
+    && !(playing ? connectState.disallows?.pausing : connectState.disallows?.resuming)
+    : (playing ? !!player?.canPause : !!player?.canPlay)
+  readonly property bool canPrevious: usingConnect ? hasPlayer && remoteWritable
+    && !connectState.disallows?.skipping_prev : !!player?.canGoPrevious
+  readonly property bool canNext: usingConnect ? hasPlayer && remoteWritable
+    && !connectState.disallows?.skipping_next : !!player?.canGoNext
+  readonly property bool volumeSupported: usingConnect ? !!remoteDevice?.hasVolume && remoteWritable
+    : !!player?.volumeSupported
+  readonly property real volumeValue: usingConnect ? (remoteDevice?.volume ?? 0) / 100 : player?.volume ?? 0
   property string tab: "now"
   property string artwork: ""
   property var lyricLines: []
   property bool lyricsTimed: false
   property bool lyricsEnabled: false
   readonly property bool hasLyrics: lyricLines.length > 0
-  readonly property bool followTime: lyricsTimed && !!player?.positionSupported
+  readonly property bool followTime: lyricsTimed && !usingConnect && !!player?.positionSupported
   property string lyricsStatus: ""
   property string catalogStatus: ""
   property string notice: ""
   property bool connected: false
   property bool expanded: false
+  property bool saveAccess: false
+  property bool playlistAccess: false
+  property bool historyAccess: false
+  property bool savedKnown: false
+  property bool savedTrack: false
+  property var pendingPlaylistItem: null
+  property string pickerReturn: "now"
+  property var pendingRemove: null
+  property bool playlistEdit: false
+  property string playlistSnapshot: ""
+  property int playlistTotal: 0
   property var catalogRows: []
   property var queueCurrent: null
   property var pins: []
@@ -99,7 +140,7 @@ Ui.Panel {
   property bool shuffle: false
   property string repeatMode: "off"
   property bool playerSettingsKnown: false
-  readonly property bool episode: String(player?.metadata["xesam:url"] ?? "").includes("/episode/")
+  readonly property bool episode: usingConnect ? remoteItem?.kind === "episode" : String(player?.metadata["xesam:url"] ?? "").includes("/episode/")
     || String(player?.metadata["mpris:trackid"] ?? "").includes("/episode/")
 
   onOpenedChanged: {
@@ -117,6 +158,9 @@ Ui.Panel {
     fetchArtwork()
   }
   onTrackKeyChanged: {
+    savedKnown = false
+    savedTrack = false
+    Qt.callLater(currentSaved)
     lyricLines = []
     lyricsTimed = false
     lyricsStatus = ""
@@ -125,7 +169,9 @@ Ui.Panel {
   }
 
   function togglePlayback() {
-    if (playing && player.canPause) player.pause()
+    if (!canToggle) return
+    if (usingConnect) remoteCommand(playing ? "pause" : "play")
+    else if (playing && player.canPause) player.pause()
     else if (!playing && player?.canPlay) player.play()
   }
 
@@ -143,8 +189,10 @@ Ui.Panel {
   }
 
   function seekTo(seconds) {
-    if (canSeek && Number.isFinite(seconds))
-      player.position = Math.max(0, Math.min(duration, seconds))
+    if (!canSeek || !Number.isFinite(seconds)) return
+    const target = Math.max(0, Math.min(duration, seconds))
+    if (usingConnect) remoteCommand("seek", String(Math.min(Math.round(target * 1000), Math.floor(duration * 1000) - 1)))
+    else player.position = target
   }
 
   function timeLabel(seconds) {
@@ -156,7 +204,88 @@ Ui.Panel {
   }
 
   function changeVolume(amount) {
-    if (player?.volumeSupported) player.volume = Math.max(0, Math.min(1, amount))
+    if (!volumeSupported) return
+    const value = Math.max(0, Math.min(1, amount))
+    if (usingConnect) remoteCommand("volume", String(Math.round(value * 100)))
+    else player.volume = value
+  }
+
+  function currentSaved() {
+    const id = currentTrack?.id
+    if (opened && connected && id && !savedProcess.running) {
+      savedProcess.key = id
+      invoke(savedProcess, ["saved", id])
+    }
+  }
+
+  function toggleSaved() {
+    if (!saveAccess) {
+      manageAccess("save")
+      return
+    }
+    if (currentTrack && savedKnown)
+      api("save_track", currentTrack.id, savedTrack ? "false" : "true")
+  }
+
+  function manageAccess(action) {
+    selectTab(action === "history" || action === "playlist" ? "library" : "search")
+  }
+
+  function choosePlaylist(item) {
+    if (!item || apiBusy) return
+    if (!playlistAccess) {
+      manageAccess("playlist")
+      return
+    }
+    pickerReturn = tab
+    selectTab("picker")
+    pendingPlaylistItem = item
+    if (!apiBusy) loadView()
+  }
+
+  function editPlaylist() {
+    if (!playlistAccess || apiBusy || detail?.kind !== "playlist") return
+    playlistEdit = !playlistEdit
+    pendingRemove = null
+    clearPage()
+    loadView()
+  }
+
+  function removePlaylistTrack(item) {
+    if (apiBusy || !playlistSnapshot || !detail) return
+    api("playlist_remove", detail.id, item.kind, item.id, playlistSnapshot)
+    pendingRemove = null
+  }
+
+  function movePlaylistTrack(item, direction) {
+    if (apiBusy || !playlistSnapshot || !detail) return
+    api("playlist_move", detail.id, String(item.playlistIndex), direction, playlistSnapshot)
+  }
+
+  function refreshConnect() {
+    if (opened && expanded && !connectProcess.running && !apiBusy)
+      invoke(connectProcess, ["player_state"])
+  }
+
+  function applyConnect(result) {
+    if (result.error) return
+    connectState = result.device ? result : null
+    connectClock = Date.now()
+    connectFetched = connectClock
+    playerSettingsKnown = result.shuffle !== undefined
+    shuffle = result.shuffle ?? false
+    repeatMode = result.repeat ?? "off"
+  }
+
+  function remoteCommand(action, value = "") {
+    if (!remoteWritable) return
+    api("remote_action", action, remoteDevice.id, value)
+  }
+
+  function skip(direction) {
+    if (usingConnect) remoteCommand(direction)
+    else if (direction === "next") player?.next()
+    else player?.previous()
   }
 
   function tr(key) { return strings.t(key) }
@@ -165,6 +294,10 @@ Ui.Panel {
     if (tab === name || apiBusy) return
     tab = name
     detailStack = []
+    playlistEdit = false
+    playlistSnapshot = ""
+    pendingRemove = null
+    if (name !== "picker") pendingPlaylistItem = null
     catalogRows = []
     queueCurrent = null
     nextOffset = 0
@@ -172,7 +305,7 @@ Ui.Panel {
     notice = ""
     if (name === "now") {
       if (lyricsEnabled && !hasLyrics && !lyricsStatus) fetchLyrics()
-      if (expanded) api("player_state")
+      if (expanded) refreshConnect()
     } else {
       api("status")
     }
@@ -181,11 +314,14 @@ Ui.Panel {
   function loadView(offset = 0) {
     if (!connected || apiBusy) return
     const page = String(offset)
-    if (detail) api("browse", detail.kind, detail.id, page)
+    if (detail) api("browse", detail.kind, detail.id, page, playlistEdit ? "edit" : "")
+    else if (tab === "picker" && playlistAccess) api("playlist_picker", page)
     else if (tab === "search" && searchQuery) api("search", searchQuery, searchKind, page)
     else if (!expanded) return
     else if (tab === "library") {
-      if (libraryKind === "pinned") {
+      if (libraryKind === "history") {
+        if (historyAccess) api("history")
+      } else if (libraryKind === "pinned") {
         catalogRows = pins
         catalogStatus = pins.length ? "" : "no_pins"
       } else api("library", libraryKind, page)
@@ -229,6 +365,7 @@ Ui.Panel {
   function goBack() {
     if (apiBusy) return
     clearPage()
+    playlistEdit = false
     detailStack = detailStack.slice(0, -1)
     loadView()
   }
@@ -257,13 +394,13 @@ Ui.Panel {
     apiProcess.view = tab
     catalogStatus = ""
     notice = ""
-    if (action === "search" || action === "library" || action === "browse")
+    if (action === "search" || action === "library" || action === "browse" || action === "playlist_picker")
       catalogPageOffset = Number(args[args.length - 1])
     invoke(apiProcess, [action, ...args])
   }
 
   function fetchLyrics() {
-    if (!title || !artist || episode || lyricsProcess.running) return
+    if (!title || !artist || usingConnect || episode || lyricsProcess.running) return
     lyricsEnabled = true
     lyricsStatus = ""
     lyricsProcess.key = trackKey
@@ -305,6 +442,27 @@ Ui.Panel {
   }
 
   Request {
+    id: savedProcess
+    onCompleted: result => {
+      if (key !== root.currentTrack?.id) {
+        Qt.callLater(root.currentSaved)
+        return
+      }
+      if (!result.error) {
+        root.savedKnown = true
+        root.savedTrack = result.saved
+      }
+    }
+  }
+
+  Request {
+    id: connectProcess
+    onCompleted: result => {
+      if (root.connected && root.expanded && !root.apiBusy) root.applyConnect(result)
+    }
+  }
+
+  Request {
     id: apiProcess
     property string action: ""
     property string view: ""
@@ -327,9 +485,13 @@ Ui.Panel {
         root.connected = result.connected
         root.expanded = result.expanded
         root.pins = result.pins ?? []
+        root.saveAccess = result.saveAccess ?? false
+        root.playlistAccess = result.playlistAccess ?? false
+        root.historyAccess = result.historyAccess ?? false
+        Qt.callLater(root.currentSaved)
         if (root.opened) {
           if (root.tab === "now") {
-            if (root.expanded) Qt.callLater(() => root.api("player_state"))
+            if (root.expanded) Qt.callLater(root.refreshConnect)
           } else Qt.callLater(root.loadView)
         }
         break
@@ -337,12 +499,50 @@ Ui.Panel {
         root.connected = false
         root.expanded = false
         root.playerSettingsKnown = false
+        root.connectState = null
+        root.saveAccess = false
+        root.playlistAccess = false
+        root.historyAccess = false
+        root.savedKnown = false
         root.clearPage()
         break
-      case "player_state":
-        root.playerSettingsKnown = result.shuffle !== undefined
-        root.shuffle = result.shuffle ?? false
-        root.repeatMode = result.repeat ?? "off"
+      case "remote_action":
+        if (args[0] === "volume" && root.connectState?.device)
+          root.connectState = Object.assign({}, root.connectState, {
+            device: Object.assign({}, root.connectState.device, { volume: Number(args[2]) })
+          })
+        Qt.callLater(root.refreshConnect)
+        break
+      case "save_track":
+        if (result.id === root.currentTrack?.id) {
+          root.savedKnown = true
+          root.savedTrack = result.saved
+        }
+        break
+      case "create_playlist":
+        if (root.tab === "picker" && root.pendingPlaylistItem && result.playlist) {
+          const item = root.pendingPlaylistItem
+          Qt.callLater(() => root.api("playlist_add", result.playlist.id, item.kind, item.id))
+        } else if (root.tab === "library") {
+          if (result.playlist) {
+            root.detailStack = [result.playlist]
+            root.playlistEdit = true
+          }
+          root.clearPage()
+          Qt.callLater(root.loadView)
+        }
+        break
+      case "rename_playlist":
+        if (root.detail) root.detailStack = root.detailStack.slice(0, -1).concat(Object.assign({}, root.detail, { title: result.title }))
+        root.notice = "playlist_renamed"
+        break
+      case "playlist_add":
+        root.notice = "playlist_added"
+        break
+      case "playlist_remove":
+      case "playlist_move":
+        root.clearPage()
+        Qt.callLater(root.loadView)
         break
       case "player_setting":
         if (args[0] === "shuffle") root.shuffle = args[1] === "true"
@@ -362,21 +562,36 @@ Ui.Panel {
         }
         break
       case "transfer":
-        if (root.opened && root.tab === "devices") Qt.callLater(root.loadView)
+        if (root.opened) {
+          if (root.tab === "devices") Qt.callLater(root.loadView)
+          else Qt.callLater(root.refreshConnect)
+        }
         break
       case "queue":
+      case "history":
+      case "playlist_picker":
       case "devices":
       case "search":
       case "browse":
       case "library":
         if (view !== root.tab) break
-        const append = action !== "queue" && action !== "devices" && root.catalogPageOffset > 0
+        const append = ["browse", "library", "search", "playlist_picker"].includes(action) && root.catalogPageOffset > 0
+        if (append && action === "browse" && root.playlistEdit && result.snapshot !== root.playlistSnapshot) {
+          root.clearPage()
+          Qt.callLater(root.loadView)
+          break
+        }
         root.catalogRows = append ? root.catalogRows.concat(result.rows) : result.rows
         root.nextOffset = result.next ?? 0
+        if (action === "browse" && root.playlistEdit) {
+          root.playlistSnapshot = result.snapshot ?? ""
+          root.playlistTotal = result.total ?? 0
+        }
         if (action === "queue") root.queueCurrent = result.current
         if (action === "library" && result.pins?.length) root.pins = result.pins
         if (!root.catalogRows.length)
-          root.catalogStatus = action === "queue" ? "queue_empty" : action === "devices" ? "no_devices" : "no_results"
+          root.catalogStatus = action === "queue" ? "queue_empty" : action === "devices" ? "no_devices"
+            : action === "playlist_picker" ? "no_editable_playlists" : "no_results"
         break
       }
     }
@@ -399,7 +614,17 @@ Ui.Panel {
     interval: root.followTime && root.hasLyrics ? 80 : 250
     repeat: true
     running: root.opened && root.tab === "now" && root.playing && (root.showPosition || root.followTime)
-    onTriggered: root.player?.positionChanged()
+    onTriggered: {
+      if (root.usingConnect) root.connectClock = Date.now()
+      else root.player?.positionChanged()
+    }
+  }
+
+  Timer {
+    interval: 7000
+    repeat: true
+    running: root.opened && root.tab === "now" && root.expanded
+    onTriggered: root.refreshConnect()
   }
 
   Ui.KeyboardPanel {
@@ -514,14 +739,16 @@ Ui.Panel {
 
               Copy {
                 Layout.fillWidth: true
-                text: strings.t(root.playing ? "playing" : "now")
+                text: root.usingConnect && root.remoteDevice?.title
+                  ? strings.t(root.playing ? "playing_on_device" : "on_device").arg(root.remoteDevice.title)
+                  : strings.t(root.playing ? "playing" : "now")
                 color: root.accent
                 font.pixelSize: Style.font.caption
                 font.bold: true
               }
               Copy {
                 Layout.fillWidth: true
-                text: root.player ? root.title || strings.t("idle") : strings.t("closed")
+                text: root.hasPlayer ? root.title || strings.t("idle") : strings.t("closed")
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 font.pixelSize: Style.font.title
@@ -582,7 +809,7 @@ Ui.Panel {
           }
 
           RowLayout {
-            visible: !!root.player
+            visible: root.hasPlayer
             Layout.alignment: Qt.AlignHCenter
             spacing: Style.space(8)
             LayoutMirroring.enabled: false
@@ -596,22 +823,22 @@ Ui.Panel {
             Action {
               iconText: "󰒮"
               tooltipText: strings.t("previous")
-              enabled: !!root.player?.canGoPrevious
-              onClicked: root.player?.previous()
+              enabled: root.canPrevious && (!root.usingConnect || !root.apiBusy)
+              onClicked: root.skip("previous")
             }
             Action {
               iconText: root.playing ? "󰏤" : "󰐊"
               text: strings.t(root.playing ? "pause" : "play")
               accent: root.accent
               selected: true
-              enabled: root.playing ? !!root.player?.canPause : !!root.player?.canPlay
+              enabled: root.canToggle && (!root.usingConnect || !root.apiBusy)
               onClicked: root.togglePlayback()
             }
             Action {
               iconText: "󰒭"
               tooltipText: strings.t("next")
-              enabled: !!root.player?.canGoNext
-              onClicked: root.player?.next()
+              enabled: root.canNext && (!root.usingConnect || !root.apiBusy)
+              onClicked: root.skip("next")
             }
             Action {
               visible: root.episode && root.canSeek
@@ -635,6 +862,24 @@ Ui.Panel {
             }
             Item { Layout.fillWidth: true }
             Action {
+              visible: !!root.currentTrack && root.connected
+              iconText: root.savedTrack ? "󰋑" : "󰋕"
+              tooltipText: strings.t(root.savedTrack ? "unlike" : "like")
+              Accessible.name: strings.t(root.savedTrack ? "unlike" : "like")
+              accent: root.accent
+              selected: root.savedTrack
+              enabled: !root.apiBusy && (!root.saveAccess || root.savedKnown)
+              onClicked: root.toggleSaved()
+            }
+            Action {
+              visible: !!root.currentTrack && root.connected
+              iconText: "󰐕"
+              tooltipText: strings.t("add_to_playlist")
+              Accessible.name: strings.t("add_to_playlist")
+              enabled: !root.apiBusy
+              onClicked: root.choosePlaylist(root.currentTrack)
+            }
+            Action {
               visible: root.playerSettingsKnown && !root.episode
               iconText: "󰒝"
               Accessible.name: strings.t("shuffle")
@@ -654,7 +899,7 @@ Ui.Panel {
           }
 
           ColumnLayout {
-            visible: !!root.title && !!root.artist && !root.episode
+            visible: !!root.title && !!root.artist && !root.episode && !root.usingConnect
             Layout.fillWidth: true
             spacing: Style.space(8)
 
@@ -706,25 +951,40 @@ Ui.Panel {
             }
           }
 
-          Ui.PanelSeparator { Layout.fillWidth: true; visible: !!root.player?.volumeSupported }
+          Copy {
+            visible: root.catalogStatus !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: root.catalogStatus ? strings.t(root.catalogStatus) : ""
+          }
+
+          Ui.PanelSeparator { Layout.fillWidth: true; visible: root.volumeSupported }
 
           RowLayout {
-            visible: !!root.player?.volumeSupported
+            visible: root.volumeSupported
             Layout.fillWidth: true
             spacing: Style.space(8)
             Copy { text: strings.t("volume"); font.pixelSize: Style.font.bodySmall }
             Ui.PanelSlider {
               id: volume
+              property string dragDevice: ""
+
               Layout.fillWidth: true
               bar: root.bar
               fillColor: root.accent
-              value: Math.min(1, root.player?.volume ?? 0)
+              value: Math.min(1, root.volumeValue)
               activeFocusOnTab: true
               Accessible.name: strings.t("volume")
               Accessible.role: Accessible.Slider
               Keys.onLeftPressed: root.changeVolume(value - step)
               Keys.onRightPressed: root.changeVolume(value + step)
-              onMoved: amount => root.changeVolume(amount)
+              onMoved: amount => { if (!root.usingConnect) root.changeVolume(amount) }
+              onDraggingChanged: if (dragging) dragDevice = root.remoteDevice?.id ?? ""
+              onReleased: amount => {
+                if (root.usingConnect && (dragDevice === "" || dragDevice === root.remoteDevice?.id))
+                  root.changeVolume(amount)
+                dragDevice = ""
+              }
             }
             Copy {
               Layout.minimumWidth: Style.space(38)
@@ -735,7 +995,7 @@ Ui.Panel {
           }
 
           Action {
-            visible: !root.player
+            visible: !root.hasPlayer
             Layout.alignment: Qt.AlignHCenter
             text: strings.t("open")
             onClicked: root.openSpotify()

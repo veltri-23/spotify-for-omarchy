@@ -3,11 +3,13 @@
 
 import base64
 import hashlib
+from fcntl import flock, LOCK_EX
 import json
 import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import sys
 import tempfile
 import time
@@ -22,10 +24,13 @@ REDIRECT = "http://127.0.0.1:48153/callback"
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "omarchy/spotify-panel"
 SESSION = STATE_DIR / "session.json"
 PINS = STATE_DIR / "pins.json"
-SCOPES = {
+SESSION_LOCK = STATE_DIR / "session.lock"
+BASE_SCOPES = {
   "user-modify-playback-state", "user-read-playback-state", "user-read-currently-playing",
   "playlist-read-private", "playlist-read-collaborative", "user-library-read", "user-read-playback-position",
 }
+PLAYLIST_SCOPES = {"playlist-modify-private", "playlist-modify-public", "user-read-private"}
+SCOPES = BASE_SCOPES | PLAYLIST_SCOPES | {"user-library-modify", "user-read-recently-played"}
 TRACK = re.compile(r"[A-Za-z0-9]{22}")
 
 
@@ -100,23 +105,34 @@ def read_session():
   return session
 
 
+def session_lock():
+  STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+  return SESSION_LOCK.open("a")
+
+
 def access_token():
   session = read_session()
   if session["expires"] > time.time() + 60:
     return session["access_token"]
-  client = session["client_id"]
-  refresh = session["refresh_token"]
-  try:
-    response = json_request(ACCOUNTS + "/api/token", form={
-      "grant_type": "refresh_token",
-      "refresh_token": refresh,
-      "client_id": client,
-    })
-  except HTTPError as error:
-    if error.code in (400, 401):
-      raise PanelError("connect") from error
-    raise
-  return save_session(client, response, refresh, session.get("scope", ""))
+  # Now Playing and the library can both need a fresh token at the same time.
+  with session_lock() as lock:
+    flock(lock, LOCK_EX)
+    session = read_session()
+    if session["expires"] > time.time() + 60:
+      return session["access_token"]
+    client = session["client_id"]
+    refresh = session["refresh_token"]
+    try:
+      response = json_request(ACCOUNTS + "/api/token", form={
+        "grant_type": "refresh_token",
+        "refresh_token": refresh,
+        "client_id": client,
+      })
+    except HTTPError as error:
+      if error.code in (400, 401):
+        raise PanelError("connect") from error
+      raise
+    return save_session(client, response, refresh, session.get("scope", ""))
 
 
 def connect(client):
@@ -170,7 +186,9 @@ def connect(client):
     "redirect_uri": REDIRECT,
     "code_verifier": verifier,
   })
-  save_session(client, response, previous_scope=" ".join(sorted(SCOPES)))
+  with session_lock() as lock:
+    flock(lock, LOCK_EX)
+    save_session(client, response, previous_scope=" ".join(sorted(SCOPES)))
   return session_status()
 
 
@@ -179,7 +197,13 @@ def session_status():
     session = read_session()
   except PanelError:
     return {"connected": False, "expanded": False}
-  return {"connected": True, "expanded": SCOPES <= set(session.get("scope", "").split()), "pins": load_pins()}
+  granted = set(session.get("scope", "").split())
+  return {
+    "connected": True, "expanded": BASE_SCOPES <= granted, "pins": load_pins(),
+    "saveAccess": "user-library-modify" in granted,
+    "playlistAccess": PLAYLIST_SCOPES <= granted,
+    "historyAccess": "user-read-recently-played" in granted,
+  }
 
 
 def reconnect():
@@ -281,18 +305,28 @@ def library(kind, offset="0"):
   return {**page, "pins": load_pins() if kind == "playlist" else []}
 
 
-def browse(kind, identifier, offset="0"):
+def browse(kind, identifier, offset="0", mode=""):
   identifier = spotify_id(identifier)
   start = page_offset(offset)
   params = {"limit": PAGE, "offset": start}
   if kind == "playlist":
     try:
+      meta = spotify(f"/playlists/{identifier}", {"fields": "snapshot_id"}) if mode == "edit" else {}
       data = spotify(f"/playlists/{identifier}/items", params)
     except HTTPError as error:
       if error.code in (403, 404):
         raise PanelError("playlist_limited") from error
       raise
-    return page_result(data, lambda item: (item or {}).get("item") or (item or {}).get("track"), offset=start)
+    result = page_result(data, lambda item: (item or {}).get("item") or (item or {}).get("track"), offset=start)
+    if mode == "edit":
+      indexed = []
+      for index, wrapper in enumerate((data.get("items") or [])[:PAGE], start):
+        item = row((wrapper or {}).get("item") or (wrapper or {}).get("track"))
+        if item:
+          indexed.append({**item, "playlistIndex": index})
+      result.update(rows=indexed, snapshot=meta.get("snapshot_id", ""),
+                    total=data.get("total") if type(data.get("total")) is int else start + len(indexed))
+    return result
   if kind == "album":
     return page_result(spotify(f"/albums/{identifier}/tracks", params), kind="track", offset=start)
   if kind == "artist":
@@ -356,11 +390,31 @@ def transfer(identifier):
 
 
 def player_state():
-  data = spotify("/me/player")
+  data = spotify("/me/player", {"additional_types": "track,episode"})
   if not data:
     return {}
   repeat = data.get("repeat_state")
-  return {"shuffle": bool(data.get("shuffle_state")), "repeat": repeat if repeat in ("off", "context", "track") else "off"}
+  device = data.get("device") or {}
+  item = data.get("item") or {}
+  current = row(item)
+  name = clean(device.get("name"))
+  identifier = device.get("id")
+  hostname = socket.gethostname().split(".")[0].casefold()
+  local = device.get("type", "").casefold() == "computer" and name.split(".")[0].casefold() == hostname
+  actions = data.get("actions") or {}
+  restrictions = actions.get("disallows") or actions
+  def number(value, cap):
+    return max(0, min(cap, value)) if type(value) is int else 0
+  return {
+    "shuffle": bool(data.get("shuffle_state")), "repeat": repeat if repeat in ("off", "context", "track") else "off",
+    "device": {"id": identifier if isinstance(identifier, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", identifier) else "",
+               "title": name, "local": local, "restricted": bool(device.get("is_restricted")),
+               "hasVolume": bool(device.get("supports_volume", type(device.get("volume_percent")) is int)), "volume": number(device.get("volume_percent"), 100)},
+    "current": current, "album": clean((item.get("album") or {}).get("name")),
+    "playing": bool(data.get("is_playing")), "duration": number(item.get("duration_ms"), 24 * 3600000),
+    "position": number(data.get("progress_ms"), 24 * 3600000),
+    "disallows": {key: bool(restrictions.get(key)) for key in ("seeking", "skipping_next", "skipping_prev", "pausing", "resuming")},
+  }
 
 
 def toggle_setting(kind, state):
@@ -368,6 +422,116 @@ def toggle_setting(kind, state):
   if kind not in valid or state not in valid[kind]:
     raise PanelError("request_failed")
   return spotify(f"/me/player/{kind}", {"state": state}, method="PUT")
+
+
+def item_uri(kind, identifier):
+  if kind not in ("track", "episode"):
+    raise PanelError("request_failed")
+  return f"spotify:{kind}:{spotify_id(identifier)}"
+
+
+def saved(identifier):
+  result = spotify("/me/library/contains", {"uris": item_uri("track", identifier)})
+  return {"saved": bool(isinstance(result, list) and result and result[0] is True), "id": identifier}
+
+
+def save_track(identifier, state):
+  if state not in ("true", "false"):
+    raise PanelError("request_failed")
+  spotify("/me/library", {"uris": item_uri("track", identifier)}, method="PUT" if state == "true" else "DELETE")
+  return {"saved": state == "true", "id": identifier}
+
+
+def history():
+  data = spotify("/me/player/recently-played", {"limit": 25})
+  result = []
+  seen = set()
+  for item in (data.get("items") or [])[:25]:
+    track = row((item or {}).get("track"), "track")
+    if track and track["id"] not in seen:
+      result.append(track)
+      seen.add(track["id"])
+  return {"rows": result}
+
+
+def playlist_picker(offset="0"):
+  start = page_offset(offset)
+  user = spotify("/me").get("id")
+  data = spotify("/me/playlists", {"limit": PAGE, "offset": start})
+  editable = []
+  for item in (data.get("items") or [])[:PAGE]:
+    if not isinstance(item, dict):
+      continue
+    if item.get("collaborative") or (user and (item.get("owner") or {}).get("id") == user):
+      entry = row(item, "playlist")
+      if entry:
+        editable.append(entry)
+  return {"rows": editable, "next": start + PAGE if data.get("next") else 0}
+
+
+def playlist_name(title):
+  title = title.strip()[:100]
+  if not title:
+    raise PanelError("playlist_name_required")
+  return title
+
+
+def create_playlist(title):
+  item = spotify("/me/playlists", method="POST", body={"name": playlist_name(title), "public": False})
+  return {"playlist": row(item, "playlist")}
+
+
+def rename_playlist(identifier, title):
+  name = playlist_name(title)
+  spotify(f"/playlists/{spotify_id(identifier)}", body={"name": name})
+  return {"title": name}
+
+
+def add_to_playlist(playlist, kind, identifier):
+  return spotify(f"/playlists/{spotify_id(playlist)}/items", method="POST",
+                 body={"uris": [item_uri(kind, identifier)]})
+
+
+def remove_from_playlist(playlist, kind, identifier, snapshot):
+  return spotify(f"/playlists/{spotify_id(playlist)}/items", method="DELETE",
+                 body={"items": [{"uri": item_uri(kind, identifier)}], "snapshot_id": snapshot_id(snapshot)})
+
+
+def snapshot_id(snapshot):
+  if not re.fullmatch(r"[A-Za-z0-9+/=_-]{1,256}", snapshot):
+    raise PanelError("playlist_refresh")
+  return snapshot
+
+
+def move_playlist_item(playlist, index, direction, snapshot):
+  index = page_offset(index)
+  if direction == "up" and index > 0:
+    before = index - 1
+  elif direction == "down":
+    before = index + 2
+  else:
+    raise PanelError("request_failed")
+  return spotify(f"/playlists/{spotify_id(playlist)}/items", body={
+    "range_start": index, "insert_before": before, "range_length": 1, "snapshot_id": snapshot_id(snapshot),
+  })
+
+
+def integer_argument(value, maximum):
+  if not re.fullmatch(r"\d{1,9}", value) or int(value) > maximum:
+    raise PanelError("request_failed")
+  return int(value)
+
+
+def remote_action(action, identifier, value=""):
+  parameters = {"device_id": device_id(identifier)}
+  if action == "seek":
+    parameters["position_ms"] = integer_argument(value, 24 * 3600000)
+  elif action == "volume":
+    parameters["volume_percent"] = integer_argument(value, 100)
+  elif action not in ("play", "pause", "next", "previous"):
+    raise PanelError("request_failed")
+  method = "POST" if action in ("next", "previous") else "PUT"
+  return spotify(f"/me/player/{action}", parameters, method=method)
 
 
 def load_pins():
@@ -585,12 +749,17 @@ def main(action, *args):
     "connect": connect, "reconnect": reconnect, "search": search, "play": play,
     "lyrics": lyrics, "artwork": artwork, "queue": queue, "enqueue": enqueue,
     "library": library, "browse": browse, "devices": devices, "transfer": transfer,
-    "player_state": player_state, "player_setting": toggle_setting, "pin": pin,
+    "player_state": player_state, "player_setting": toggle_setting, "pin": pin, "remote_action": remote_action,
+    "saved": saved, "save_track": save_track, "history": history, "playlist_picker": playlist_picker,
+    "create_playlist": create_playlist, "rename_playlist": rename_playlist, "playlist_add": add_to_playlist,
+    "playlist_remove": remove_from_playlist, "playlist_move": move_playlist_item,
   }
   if action == "status":
     return session_status()
   if action == "disconnect":
-    SESSION.unlink(missing_ok=True)
+    with session_lock() as lock:
+      flock(lock, LOCK_EX)
+      SESSION.unlink(missing_ok=True)
     return {}
   return actions[action](*args)
 

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "omarchy.spotify",
   "name": "Spotify",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "author": "Omarchy",
   "description": "Spotify playback controls",
   "kinds": ["bar-widget"],
