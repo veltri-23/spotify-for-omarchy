@@ -3,8 +3,18 @@
 A native Spotify panel for the [Omarchy](https://omarchy.org) shell bar: album art, playback controls, seeking, volume, synchronized lyrics, Up Next, Spotify Connect devices, your library, and search.
 
 <p align="center">
-  <img src="docs/now-playing.png" alt="Now Playing with synchronized lyrics" width="31%">
-  <img src="docs/search.png" alt="Search filtered to albums" width="31%">
+  <img src="docs/demo.gif" alt="The panel following three songs, its colors changing with each cover" width="344">
+</p>
+
+Every song colors the panel from its own cover: the glow, the play button, the progress bar, and the lyric being sung.
+
+<p align="center">
+  <img src="docs/colors.png" alt="Now Playing in red, blue, gold, and magenta for four different songs">
+</p>
+
+<p align="center">
+  <img src="docs/mini-player.png" alt="The mini player under the bar icon" width="31%">
+  <img src="docs/search.png" alt="Search showing songs with their albums and explicit marks" width="31%">
   <img src="docs/progress-styles.png" alt="Progress bar styles" width="31%">
 </p>
 
@@ -37,11 +47,13 @@ Existing connections must reconnect once to grant newer permissions (library edi
 
 ## Using the panel
 
+Rest the pointer on the bar icon for a **mini player** with the cover, progress, and previous, play/pause, and next.
+
 **Now Playing** follows the active Spotify Connect device, with transport, seeking, and volume where the device permits them. Local playback and lyrics use the desktop client's MPRIS connection. The local client is recognized when its Spotify device name matches the machine's hostname, or when it is playing the same song as the active computer. Shuffle and Repeat for local playback follow the desktop client directly.
 
-**Lyrics** come from [LRCLIB](https://lrclib.net) when requested. The panel remembers whether lyrics are shown and looks up new tracks while Now Playing is open with lyrics shown. It uses published line and word timings when available, estimates word timing when the source only provides line timestamps, and marks instrumental breaks. Select a timed line to jump to it when Spotify supports seeking; the list holds still while the pointer is over it. Lyrics for recent tracks are remembered.
+**Lyrics** come from [LRCLIB](https://lrclib.net) when requested, shown karaoke style with each word filling as it is sung. Lyrics stored censored on LRCLIB ("f**k", "sh-") are shown with the words restored. The panel remembers whether lyrics are shown and looks up new tracks while Now Playing is open with lyrics shown. It uses published line and word timings when available, estimates word timing when the source only provides line timestamps, and marks instrumental breaks. Select a timed line to jump to it when Spotify supports seeking; the list holds still while the pointer is over it. Lyrics for recent tracks are remembered.
 
-**Up Next** shows the active device's queue; choose a song to skip ahead to it. **Library** includes pinned items, recently played music (up to 25 tracks), playlists, Liked Songs, saved albums, podcasts, and saved episodes. **Search** filters by songs, albums, artists, playlists, shows, and episodes. Track rows name their album, so versions that share a title can be told apart. A Liked Songs track plays within all of Liked Songs, so Next, Shuffle, and Repeat cover the whole library.
+**Up Next** shows the active device's queue; choose a song to skip ahead to it. **Library** includes pinned items, recently played music (up to 25 tracks), playlists, Liked Songs, saved albums, podcasts, and saved episodes. **Search** filters by songs, albums, artists, playlists, shows, and episodes. Track rows name their album, so versions that share a title can be told apart, and mark explicit tracks with an E. A Liked Songs track plays within all of Liked Songs, so Next, Shuffle, and Repeat cover the whole library.
 
 Pin a playlist, album, or podcast episode from Library or Search to add it to Favorites; Now Playing shows up to three. A podcast shortcut resumes at Spotify's saved position. The heart saves or removes the current track from Liked Songs. **Add to playlist** lists playlists you can edit, or creates a new private playlist. **Library → Playlists → Browse → Edit** renames a playlist, reorders tracks, or removes a track after confirmation.
 
