@@ -179,27 +179,124 @@ def play(track):
   return json_request(API + "/me/player/play", token=access_token(), body={"uris": [f"spotify:track:{track}"]})
 
 
+LRC_TIME = re.compile(r"\[(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?\]")
+MAX_LYRIC_MS = 3600 * 1000
+
+
+def lyric_time(value):
+  return type(value) is int and 0 <= value <= MAX_LYRIC_MS
+
+
+def word_synced_lines(record):
+  source = record.get("lyricsfile")
+  if not record.get("hasWordSync") or not isinstance(source, str) or len(source) > 100000:
+    return []
+  try:
+    import yaml
+  except ImportError:
+    return []  # The LRC line timestamps still work without python-yaml.
+  try:
+    # Bound nesting and reject aliases before constructing any Python objects.
+    depth = 0
+    for event in yaml.parse(source):
+      if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
+        return []
+      if isinstance(event, (yaml.MappingStartEvent, yaml.SequenceStartEvent)):
+        depth += 1
+        if depth > 12:
+          return []
+      elif isinstance(event, (yaml.MappingEndEvent, yaml.SequenceEndEvent)):
+        depth -= 1
+    document = yaml.safe_load(source)
+  except (yaml.YAMLError, ValueError, TypeError):
+    return []
+  if not isinstance(document, dict) or document.get("version") != "1.0":
+    return []
+  lines = document.get("lines")
+  if not isinstance(lines, list):
+    return []
+  result = []
+  for line in lines[:400]:
+    if not isinstance(line, dict) or not lyric_time(line.get("start_ms")):
+      continue
+    text, start = line.get("text"), line["start_ms"]
+    if not isinstance(text, str) or not text.strip() or len(text) > 512:
+      continue
+    segments = line.get("words")
+    words = []
+    if isinstance(segments, list):
+      for segment in segments[:96]:
+        if not isinstance(segment, dict):
+          continue
+        part, when = segment.get("text"), segment.get("start_ms")
+        if isinstance(part, str) and 0 < len(part) <= 160 and lyric_time(when):
+          words.append({"text": part, "start": when})
+    if "".join(word["text"] for word in words) != text:
+      words = []
+    result.append({"text": text, "start": start, "words": words})
+  return result
+
+
+def lrc_lines(source):
+  if not isinstance(source, str):
+    return []
+  rows = []
+  for line in source[:50000].splitlines()[:400]:
+    stamps = list(LRC_TIME.finditer(line))
+    if not stamps or stamps[0].start() != 0:
+      continue
+    text = line[stamps[-1].end():].strip()[:512]
+    for minutes, seconds, fraction in (stamp.groups() for stamp in stamps[:8]):
+      when = (int(minutes) * 60 + int(seconds)) * 1000 + int((fraction or "").ljust(3, "0"))
+      if lyric_time(when):
+        rows.append({"text": text, "start": when, "words": []})
+  return rows[:400]
+
+
+def lyric_payload(record, seconds):
+  rows = word_synced_lines(record) or lrc_lines(record.get("syncedLyrics"))
+  if not any(row["text"] for row in rows):
+    plain = record.get("plainLyrics")
+    if not isinstance(plain, str) or not plain.strip():
+      return {}
+    return {"lines": [{"text": line[:512]} for line in plain.strip()[:16000].splitlines()[:400]], "timed": False}
+
+  rows.sort(key=lambda row: row["start"])
+  for index, line in enumerate(rows):
+    if line["words"] or not line["text"]:
+      continue
+    parts = re.findall(r"\S+\s*", line["text"])
+    # Spread untimed words across the line and cap the estimate during rests.
+    boundary = rows[index + 1]["start"] if index + 1 < len(rows) else seconds * 1000
+    span = max(0, min(boundary - line["start"], len(parts) * 450))
+    line["words"] = [
+      {"text": word, "start": line["start"] + span * n // len(parts)}
+      for n, word in enumerate(parts)
+    ]
+    line["estimated"] = True
+  return {"lines": rows, "timed": True}
+
+
 def lyrics(title, artist, album, duration):
   fields = {"track_name": title[:160], "artist_name": artist[:160], "album_name": album[:160]}
   seconds = int(duration) if duration.isdecimal() and len(duration) <= 5 else 0
-  if 0 < seconds < 86400:
+  if 0 < seconds <= 3600:
     fields["duration"] = seconds
   base = "https://lrclib.net/api"
   try:
-    payload = json_request(base + "/get-cached?" + urlencode(fields), limit=128 * 1024)
+    payload = json_request(base + "/get-cached?" + urlencode(fields), limit=256 * 1024)
   except HTTPError as error:
     if error.code != 404:
       raise
     payload = {}
 
-  text = payload.get("plainLyrics")
-  if not isinstance(text, str) or not text.strip():
+  if not lyric_payload(payload, seconds):
     # The same recording is often catalogued under a different release.
     # Match title and artist, then pick the closest duration and prefer the album.
     def normalize(name):
       return " ".join(str(name or "").casefold().split())
 
-    matches = json_request(base + "/search?" + urlencode({
+    matches = json_request(base + "/v2/search?" + urlencode({
       "track_name": fields["track_name"], "artist_name": fields["artist_name"],
     }))
     candidates = []
@@ -208,8 +305,10 @@ def lyrics(title, artist, album, duration):
         continue
       if normalize(match.get("artistName")) != normalize(artist):
         continue
-      line = match.get("plainLyrics")
-      if not isinstance(line, str) or not line.strip():
+      record_id = match.get("id")
+      if type(record_id) is not int or not 0 < record_id <= 2**63 - 1:
+        continue
+      if not (match.get("hasPlainLyrics") or match.get("hasSyncedLyrics") or match.get("hasWordSync")):
         continue
       length = match.get("duration")
       if seconds and isinstance(length, (int, float)):
@@ -219,11 +318,16 @@ def lyrics(title, artist, album, duration):
       else:
         distance = 8
       same_album = normalize(match.get("albumName")) == normalize(album)
-      candidates.append((not same_album, distance, line))
+      timing_quality = 0 if match.get("hasWordSync") else 1 if match.get("hasSyncedLyrics") else 2
+      candidates.append((not same_album, distance, timing_quality, record_id))
     if not candidates:
       raise PanelError("no_lyrics")
-    text = min(candidates, key=lambda entry: entry[:2])[2]
-  return {"lyrics": text.strip()[:16000]}
+    record_id = min(candidates)[3]
+    payload = json_request(f"{base}/get/{record_id}", limit=256 * 1024)
+  result = lyric_payload(payload, seconds)
+  if not result:
+    raise PanelError("no_lyrics")
+  return result
 
 def artwork(url):
   if not re.fullmatch(r"https://i\.scdn\.co/image/[0-9a-f]{40}", url):

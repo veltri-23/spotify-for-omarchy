@@ -67,7 +67,11 @@ Ui.Panel {
   readonly property string trackKey: JSON.stringify([title, artist, album])
   property string tab: "now"
   property string artwork: ""
-  property string lyrics: ""
+  property var lyricLines: []
+  property bool lyricsTimed: false
+  property bool lyricsEnabled: false
+  readonly property bool hasLyrics: lyricLines.length > 0
+  readonly property bool followTime: lyricsTimed && !!player?.positionSupported
   property string lyricsStatus: ""
   property string searchStatus: ""
   property bool connected: false
@@ -75,15 +79,20 @@ Ui.Panel {
 
   onOpenedChanged: {
     if (opened) fetchArtwork()
-    else tab = "now"
+    else {
+      tab = "now"
+      lyricsEnabled = false
+    }
   }
   onArtUrlChanged: {
     artwork = ""
     fetchArtwork()
   }
   onTrackKeyChanged: {
-    lyrics = ""
+    lyricLines = []
+    lyricsTimed = false
     lyricsStatus = ""
+    if (opened && tab === "lyrics" && lyricsEnabled) Qt.callLater(fetchLyrics)
   }
 
   function togglePlayback() {
@@ -111,13 +120,15 @@ Ui.Panel {
   function selectTab(name) {
     tab = name
     if (name === "search") api("status")
+    if (name === "lyrics" && lyricsEnabled && !hasLyrics && !lyricsStatus) fetchLyrics()
   }
 
   function fetchLyrics() {
     if (!title || !artist || lyricsProcess.running) return
+    lyricsEnabled = true
     lyricsStatus = ""
     lyricsProcess.key = trackKey
-    invoke(lyricsProcess, ["lyrics", title, artist, album, String(Math.round(player?.length ?? 0))])
+    invoke(lyricsProcess, ["lyrics", title, player?.metadata["xesam:artist"]?.[0] || artist, album, String(Math.round(player?.length ?? 0))])
   }
 
   function api(action, ...args) {
@@ -152,8 +163,12 @@ Ui.Panel {
   Request {
     id: lyricsProcess
     onCompleted: result => {
-      if (key !== root.trackKey) return
-      root.lyrics = result.lyrics ?? ""
+      if (key !== root.trackKey) {
+        if (root.opened && root.tab === "lyrics" && root.lyricsEnabled) Qt.callLater(root.fetchLyrics)
+        return
+      }
+      root.lyricLines = result.lines ?? []
+      root.lyricsTimed = result.timed ?? false
       root.lyricsStatus = result.error ?? ""
     }
   }
@@ -225,7 +240,7 @@ Ui.Panel {
       Keys.onEscapePressed: root.close()
       Keys.onReturnPressed: {
         if (root.tab === "now") root.togglePlayback()
-        else if (root.tab === "lyrics" && !root.lyrics) root.fetchLyrics()
+        else if (root.tab === "lyrics" && !root.hasLyrics) root.fetchLyrics()
       }
       Keys.onPressed: event => {
         if (event.modifiers !== Qt.AltModifier) return
@@ -422,31 +437,54 @@ Ui.Panel {
           }
           Copy {
             Layout.fillWidth: true
-            visible: !root.lyrics
+            visible: !root.hasLyrics
             wrapMode: Text.Wrap
             opacity: 0.72
             text: lyricsProcess.running ? strings.t("loading")
               : root.lyricsStatus ? strings.t(root.lyricsStatus) : strings.t("lyrics_source")
           }
           Action {
-            visible: !root.lyrics
+            visible: !root.hasLyrics
             text: strings.t("load_lyrics")
             enabled: !!root.title && !!root.artist && !lyricsProcess.running
             onClicked: root.fetchLyrics()
           }
-          Controls.ScrollView {
-            visible: !!root.lyrics
-            Layout.fillWidth: true
-            Layout.preferredHeight: Style.space(245)
-            contentWidth: availableWidth
-            clip: true
+          // MPRIS interpolates the clock locally. Refresh only while this view
+          // is visible and playing; pause and seek still notify via MPRIS.
+          Timer {
+            interval: 80
+            repeat: true
+            running: root.opened && root.tab === "lyrics" && root.followTime && root.playing
+            onTriggered: root.player?.positionChanged()
+          }
 
+          LyricsView {
+            id: lyricView
+            visible: root.hasLyrics
+            Layout.fillWidth: true
+            Layout.preferredHeight: Style.space(286)
+            model: root.lyricLines
+            timed: root.followTime
+            elapsed: (root.player?.position ?? 0) * 1000
+            ink: root.foreground
+            highlightInk: root.accent
+            family: root.bar?.fontFamily ?? Style.font.family
+          }
+
+          RowLayout {
+            visible: root.hasLyrics
+            Layout.fillWidth: true
             Copy {
-              width: parent?.width ?? 0
-              text: root.lyrics
-              wrapMode: Text.Wrap
-              lineHeight: 1.35
-              elide: Text.ElideNone
+              Layout.fillWidth: true
+              font.pixelSize: Style.font.caption
+              opacity: 0.7
+              text: strings.t(!root.followTime ? "lyrics_plain" : lyricView.estimated ? "lyrics_estimated"
+                : lyricView.wordTimed ? "lyrics_word_sync" : "lyrics_synced")
+            }
+            Action {
+              visible: root.followTime && !lyricView.following
+              text: strings.t("follow_lyrics")
+              onClicked: lyricView.following = true
             }
           }
         }

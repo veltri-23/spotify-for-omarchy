@@ -11,7 +11,7 @@
   "volume": "Spotify volume",
   "percent": "%1%",
   "lyrics": "Lyrics",
-  "lyrics_source": "Load lyrics from LRCLIB for the current track.",
+  "lyrics_source": "Load from LRCLIB and follow new tracks while Lyrics is open.",
   "load_lyrics": "Load lyrics",
   "no_lyrics": "Lyrics are unavailable for this track.",
   "loading": "Loading…",
@@ -32,5 +32,10 @@
   "response_too_large": "The service returned too much data.",
   "spotify_denied": "Spotify denied the request. Check Premium and the app’s user access.",
   "no_device": "Start Spotify on a device and try again.",
-  "rate_limited": "Too many requests. Try again in a moment."
+  "rate_limited": "Too many requests. Try again in a moment.",
+  "lyrics_plain": "Untimed lyrics · LRCLIB",
+  "lyrics_estimated": "Line sync · estimated word timing",
+  "lyrics_word_sync": "Word sync · LRCLIB",
+  "lyrics_synced": "Line sync · LRCLIB",
+  "follow_lyrics": "Follow playback"
 }
