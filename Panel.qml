@@ -52,7 +52,8 @@ Ui.Panel {
     anchors.fill: parent
     bar: root.bar
     text: "󰓇"
-    tooltipText: root.brand
+    // The mini player takes the tooltip's place while something is playing.
+    tooltipText: root.hasPlayer ? "" : root.brand
     onPressed: mouseButton => { if (mouseButton === Qt.LeftButton) root.toggle() }
   }
 
@@ -179,8 +180,54 @@ Ui.Panel {
   readonly property bool episode: usingConnect ? remoteItem?.kind === "episode" : String(player?.metadata["xesam:url"] ?? "").includes("/episode/")
     || String(player?.metadata["mpris:trackid"] ?? "").includes("/episode/")
 
+  // Hover mini player. Built on first hover rather than at startup, once per
+  // monitor, and never shown over another open popup (the bar would close it).
+  property bool miniOpen: false
+  property bool miniArmed: false
+  readonly property bool miniHovered: button.tooltipHovered || (miniLoader.item?.containsMouse ?? false)
+  onMiniHoveredChanged: {
+    if (miniHovered) {
+      miniHide.stop()
+      if (!miniOpen) miniShow.restart()
+    } else {
+      miniShow.stop()
+      if (miniOpen) miniHide.restart()
+    }
+  }
+  onMiniOpenChanged: {
+    if (!miniOpen) return
+    requestCover(artUrl)
+    player?.positionChanged()
+    if (expanded) refreshConnect()
+  }
+  Timer {
+    id: miniShow
+    interval: 350
+    onTriggered: {
+      if (!root.hasPlayer || root.opened || !button.tooltipHovered || root.bar?.activePopout) return
+      root.miniArmed = true
+      root.miniOpen = true
+    }
+  }
+  Timer {
+    id: miniHide
+    interval: 220
+    onTriggered: if (!root.miniHovered) root.miniOpen = false
+  }
+  Loader {
+    id: miniLoader
+    active: root.miniArmed
+    sourceComponent: MiniPlayer {
+      anchorItem: button
+      bar: root.bar
+      controller: root
+      open: root.miniOpen && !root.opened
+    }
+  }
+
   onOpenedChanged: {
     if (opened) {
+      miniOpen = false
       // The position is read once a second; show the current one at once.
       player?.positionChanged()
       connectClock = Date.now()
@@ -230,14 +277,14 @@ Ui.Panel {
   readonly property var artworkUrl: /^https:\/\/(?:i\.scdn\.co\/image\/[0-9a-f]{40}|image-cdn-(?:ak|fa)\.spotifycdn\.com\/image\/[0-9a-f]{40}|mosaic\.scdn\.co\/(?:60|300|640)\/(?:[0-9a-f]{40}){1,4})$/
 
   function requestCover(url) {
-    if (!opened || !artworkUrl.test(url)) return
+    if (!(opened || miniOpen) || !artworkUrl.test(url)) return
     if (coverFiles[url] !== undefined || coverMisses[url] || pendingCovers.includes(url) || coverProcess.urls.includes(url)) return
     pendingCovers = pendingCovers.slice(-23).concat(url)
     if (!coverProcess.running && !coverTimer.running) coverTimer.start()
   }
 
   function fetchCovers() {
-    if (!opened || !pendingCovers.length || coverProcess.running) return
+    if (!(opened || miniOpen) || !pendingCovers.length || coverProcess.running) return
     coverProcess.urls = pendingCovers.slice(0, 12)
     pendingCovers = pendingCovers.slice(12)
     invoke(coverProcess, ["cover_stream", ...coverProcess.urls])
@@ -414,7 +461,7 @@ Ui.Panel {
   }
 
   function refreshConnect() {
-    if (opened && expanded && !connectProcess.running && !apiBusy) {
+    if ((opened || miniOpen) && expanded && !connectProcess.running && !apiBusy) {
       connectProcess.epoch = playerEpoch
       invoke(connectProcess, ["player_state"])
     }
@@ -906,7 +953,7 @@ Ui.Panel {
   Timer {
     interval: root.followTime && root.hasLyrics ? 80 : 1000
     repeat: true
-    running: root.opened && root.tab === "now" && root.playing && (root.showPosition || root.followTime)
+    running: (root.opened && root.tab === "now" || root.miniOpen) && root.playing && (root.showPosition || root.followTime)
     onTriggered: {
       if (root.usingConnect) root.connectClock = Date.now()
       else root.player?.positionChanged()
