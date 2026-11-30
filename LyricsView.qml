@@ -35,7 +35,14 @@ ListView {
   spacing: Style.space(5)
 
   function centerLine() {
-    if (following && currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Center)
+    if (following && currentIndex >= 0 && !pointer.hovered) positionViewAtIndex(currentIndex, ListView.Center)
+  }
+
+  // Hold the lines still while the pointer is over them, so a click lands on
+  // the line that was aimed at; catch up when it leaves.
+  HoverHandler {
+    id: pointer
+    onHoveredChanged: if (!hovered) Qt.callLater(view.centerLine)
   }
 
   onCurrentIndexChanged: Qt.callLater(centerLine)
