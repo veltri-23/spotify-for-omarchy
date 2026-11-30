@@ -415,7 +415,10 @@ ColumnLayout {
               }
               Caption {
                 Layout.fillWidth: true
-                text: result.item.subtitle
+                // The album tells apart versions of a song that share a title and artist.
+                text: result.item.album && view.ui.detail?.kind !== "album"
+                  ? view.ui.tr("credit_album").arg(result.item.subtitle).arg(result.item.album)
+                  : result.item.subtitle
                 visible: text !== ""
                 opacity: 0.68
               }
