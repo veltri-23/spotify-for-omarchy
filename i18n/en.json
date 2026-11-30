@@ -37,6 +37,7 @@
   "rate_limited": "Too many requests. Try again in a moment.",
   "follow_lyrics": "Follow playback",
   "time": "%1:%2",
+  "time_hours": "%1:%2:%3",
   "remaining": "−%1",
   "seek": "Seek in track",
   "position_of": "%1 of %2",

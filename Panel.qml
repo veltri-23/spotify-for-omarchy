@@ -309,10 +309,12 @@ Ui.Panel {
 
   function timeLabel(seconds) {
     const whole = Math.max(0, Math.floor(seconds))
-    const mins = Commons.I18n.formatNumber(Math.floor(whole / 60))
-    const secs = Commons.I18n.formatNumber(whole % 60)
-    const padding = whole % 60 < 10 ? Commons.I18n.formatNumber(0) : ""
-    return strings.t("time").arg(mins).arg(padding + secs)
+    const two = value => (value < 10 ? Commons.I18n.formatNumber(0) : "") + Commons.I18n.formatNumber(value)
+    const hours = Math.floor(whole / 3600)
+    const mins = Math.floor(whole / 60) % 60
+    if (hours > 0)
+      return strings.t("time_hours").arg(Commons.I18n.formatNumber(hours)).arg(two(mins)).arg(two(whole % 60))
+    return strings.t("time").arg(Commons.I18n.formatNumber(mins)).arg(two(whole % 60))
   }
 
   function changeVolume(amount) {
