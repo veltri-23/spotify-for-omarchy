@@ -156,6 +156,8 @@ Ui.Panel {
   property bool shuffle: false
   property string repeatMode: "off"
   property bool playerSettingsKnown: false
+  // Counts playback changes, so a state read that started before one can't undo it.
+  property int playerEpoch: 0
   readonly property bool episode: usingConnect ? remoteItem?.kind === "episode" : String(player?.metadata["xesam:url"] ?? "").includes("/episode/")
     || String(player?.metadata["mpris:trackid"] ?? "").includes("/episode/")
 
@@ -364,8 +366,10 @@ Ui.Panel {
   }
 
   function refreshConnect() {
-    if (opened && expanded && !connectProcess.running && !apiBusy)
+    if (opened && expanded && !connectProcess.running && !apiBusy) {
+      connectProcess.epoch = playerEpoch
       invoke(connectProcess, ["player_state"])
+    }
   }
 
   function applyConnect(result) {
@@ -537,6 +541,7 @@ Ui.Panel {
     apiProcess.action = action
     apiProcess.args = args
     apiProcess.view = tab
+    if (["play", "remote_action", "player_setting", "transfer"].includes(action)) playerEpoch++
     catalogStatus = ""
     notice = ""
     // browse ends with its edit mode, so its page is the third argument.
@@ -636,7 +641,12 @@ Ui.Panel {
 
   Request {
     id: connectProcess
+    property int epoch: 0
     onCompleted: result => {
+      if (epoch !== root.playerEpoch) {
+        Qt.callLater(root.refreshConnect)
+        return
+      }
       if (root.connected && root.expanded && !root.apiBusy) root.applyConnect(result)
     }
   }
