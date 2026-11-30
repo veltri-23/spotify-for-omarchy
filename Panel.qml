@@ -579,6 +579,12 @@ Ui.Panel {
     }
   }
 
+  // Play the queued item at `position` (0 is next up) by skipping to it.
+  function skipTo(position) {
+    if (apiBusy || !Number.isInteger(position) || position < 0 || position >= 30) return
+    api("skip_to", String(position + 1))
+  }
+
   function cancelSignIn() {
     if (!apiProcess.running || (apiAction !== "connect" && apiAction !== "reconnect")) return
     // Stopping the helper closes its callback listener; nothing was saved yet.
@@ -591,7 +597,7 @@ Ui.Panel {
     apiProcess.action = action
     apiProcess.args = args
     apiProcess.view = tab
-    if (["play", "remote_action", "player_setting", "transfer"].includes(action)) playerEpoch++
+    if (["play", "remote_action", "player_setting", "transfer", "skip_to"].includes(action)) playerEpoch++
     catalogStatus = ""
     notice = ""
     // browse ends with its edit mode, so its page is the third argument.
@@ -785,6 +791,12 @@ Ui.Panel {
       case "play":
         if (root.tab === "now") Qt.callLater(root.refreshConnect)
         else Qt.callLater(() => root.selectTab("now"))
+        break
+      case "skip_to":
+        if (root.tab === "queue") {
+          root.clearPage()
+          Qt.callLater(root.loadView)
+        }
         break
       case "enqueue":
         if (view === root.tab) root.notice = "queued"

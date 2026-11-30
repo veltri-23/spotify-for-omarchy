@@ -428,6 +428,17 @@ def play(kind, identifier, resume="0", context_kind="", context_id="", position=
   return spotify("/me/player/play", body=body)
 
 
+def skip_to(count):
+  # The Web API can't jump into the queue, so step through it; each request
+  # is answered before the next is sent, so none overtakes another.
+  steps = integer_argument(count, 30)
+  if steps < 1:
+    raise PanelError("request_failed")
+  for _ in range(steps):
+    spotify("/me/player/next", method="POST")
+  return {}
+
+
 def enqueue(kind, identifier):
   if kind not in ("track", "episode"):
     raise PanelError("request_failed")
@@ -907,6 +918,7 @@ def main(action, *args):
     "library": library, "browse": browse, "devices": devices, "transfer": transfer,
     "player_state": player_state, "player_setting": toggle_setting, "pin": pin, "remote_action": remote_action,
     "saved": saved, "save_track": save_track, "history": history, "playlist_picker": playlist_picker,
+    "skip_to": skip_to,
     "create_playlist": create_playlist, "rename_playlist": rename_playlist, "playlist_add": add_to_playlist,
     "playlist_remove": remove_from_playlist, "playlist_move": move_playlist_item,
   }

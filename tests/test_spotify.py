@@ -128,6 +128,12 @@ class BackendTest(unittest.TestCase):
     run("play", "track", TRACK, "0", "playlist", playlist, "1")
     self.assertEqual(self.api.calls[-1][2]["offset"], {"position": 1})
 
+  def test_skipping_to_a_queued_song_steps_through_the_queue(self):
+    self.api.on("POST", "/me/player/next", b"X2TlNuQU8StuXakGyjpXYjTbcJA", "text/plain")
+    self.assertEqual(run("skip_to", "3"), {})
+    self.assertEqual([call[:2] for call in self.api.calls], [("POST", "/me/player/next")] * 3)
+    self.assertEqual(run("skip_to", "0"), {"error": "request_failed"})
+
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
     self.assertEqual(run("library", "track", "0"), {"error": "request_failed"})

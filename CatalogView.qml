@@ -44,6 +44,10 @@ ColumnLayout {
 
   function activateHighlighted(enqueue) {
     if (highlighted < 0 || highlighted >= ui.catalogRows.length) return false
+    if (ui.tab === "queue" && !enqueue) {
+      ui.skipTo(highlighted)
+      return true
+    }
     activate(ui.catalogRows[highlighted], enqueue)
     return true
   }
@@ -381,6 +385,7 @@ ColumnLayout {
       readonly property bool playable: ["playlist", "album", "track", "episode"].includes(item.kind) && item.playable
       readonly property bool canQueue: ["track", "episode"].includes(item.kind) && item.playable
       readonly property bool primary: (normal && (playable || browsable)) || (picker && !!view.ui.pendingPlaylistItem)
+        || (queued && item.playable)
         || (device && !item.active && !item.restricted)
       width: list.width - Style.space(8)
       height: Style.space(48)
@@ -399,7 +404,11 @@ ColumnLayout {
           Layout.fillHeight: true
           Accessible.role: result.primary ? Accessible.Button : Accessible.StaticText
           Accessible.name: result.item.title
-          Accessible.onPressAction: if (result.primary) view.activate(result.item, false)
+          Accessible.onPressAction: {
+            if (!result.primary) return
+            if (result.queued) view.ui.skipTo(result.index)
+            else view.activate(result.item, false)
+          }
 
           HoverHandler {
             enabled: result.primary
@@ -407,7 +416,7 @@ ColumnLayout {
           }
           TapHandler {
             enabled: result.primary
-            onTapped: view.activate(result.item, false)
+            onTapped: result.queued ? view.ui.skipTo(result.index) : view.activate(result.item, false)
           }
 
           RowLayout {
