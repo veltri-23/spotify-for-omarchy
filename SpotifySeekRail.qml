@@ -136,7 +136,8 @@ Item {
       const length = tip - left
       if (length > u) {
         // Light spills below the blade independently of its bright core.
-        rounded(ctx, left, y - 7 * u, length + 5 * u, 21 * u, 6 * u, ribbon(ctx, y - 7 * u, 21 * u, [
+        // A capsule ending at the tip; a squarer spill past it read as a box.
+        rounded(ctx, left, y - 7 * u, length, 21 * u, 10.5 * u, ribbon(ctx, y - 7 * u, 21 * u, [
           [0, Qt.alpha(color, 0)], [0.37, Qt.alpha(color, 0.18)], [0.65, Qt.alpha(color, 0.24)], [1, Qt.alpha(color, 0)]
         ]))
         rounded(ctx, left, y - 4.1 * u, length, 8.2 * u, 4 * u, Qt.alpha(color, 0.26))
