@@ -507,7 +507,17 @@ Ui.Panel {
 
   function playFromCatalog(item, useContext) {
     const context = useContext ? detail : null
-    api("play", item.kind, item.id, String(item.resume ?? 0), context?.kind ?? "", context?.id ?? "")
+    const resume = String(item.resume ?? 0)
+    if (useContext && !context && tab === "library" && libraryKind === "track" && item.kind === "track") {
+      const start = catalogRows.findIndex(row => row.id === item.id) + 1
+      const following = catalogRows.slice(start).concat(catalogRows.slice(0, start))
+        .filter(row => row.kind === "track" && row.playable && row.id !== item.id)
+        .slice(0, 49)
+        .map(row => row.id)
+      api("play", item.kind, item.id, resume, "", "", ...following)
+      return
+    }
+    api("play", item.kind, item.id, resume, context?.kind ?? "", context?.id ?? "")
   }
 
   function isPinned(kind, id) { return pins.some(item => item.kind === kind && item.id === id) }

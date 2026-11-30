@@ -217,11 +217,15 @@ def reconnect():
 
 
 
-def spotify(path, params=None, **options):
+def spotify(path, params=None, *, expect_json=True, **options):
   url = API + path
   if params:
     url += "?" + urlencode(params)
-  return json_request(url, token=access_token(), **options)
+  token = access_token()
+  if expect_json:
+    return json_request(url, token=token, **options)
+  request(url, token=token, **options)
+  return {}
 
 
 def spotify_id(value):
@@ -348,9 +352,10 @@ def queue():
   return {"rows": [item for item in items if item], "current": row(data.get("currently_playing"))}
 
 
-def play(kind, identifier, resume="0", context_kind="", context_id=""):
+def play(kind, identifier, resume="0", context_kind="", context_id="", *following_tracks):
   identifier = spotify_id(identifier)
   uri = f"spotify:{kind}:{identifier}"
+  restore_shuffle = False
   if kind in ("playlist", "album"):
     body = {"context_uri": uri}
   elif kind in ("track", "episode"):
@@ -359,7 +364,12 @@ def play(kind, identifier, resume="0", context_kind="", context_id=""):
       body = {"context_uri": f"spotify:{context_kind}:{context}", "offset": {"uri": uri}}
     else:
       body = {"uris": [uri]}
-      if kind == "episode":
+      if kind == "track":
+        body["uris"].extend(f"spotify:track:{spotify_id(track)}" for track in dict.fromkeys(following_tracks)
+                            if track != identifier)
+        if len(body["uris"]) > 1:
+          restore_shuffle = player_state().get("shuffle", False)
+      else:
         position = int(resume) if re.fullmatch(r"\d{1,8}", resume) else 0
         if position == 0:
           data = spotify(f"/episodes/{identifier}")
@@ -370,7 +380,10 @@ def play(kind, identifier, resume="0", context_kind="", context_id=""):
           body["position_ms"] = position
   else:
     raise PanelError("request_failed")
-  return spotify("/me/player/play", body=body)
+  result = spotify("/me/player/play", body=body)
+  if restore_shuffle:
+    toggle_setting("shuffle", "true")
+  return result
 
 
 def enqueue(kind, identifier):
@@ -431,7 +444,7 @@ def toggle_setting(kind, state):
   valid = {"shuffle": ("true", "false"), "repeat": ("off", "context", "track")}
   if kind not in valid or state not in valid[kind]:
     raise PanelError("request_failed")
-  return spotify(f"/me/player/{kind}", {"state": state}, method="PUT")
+  return spotify(f"/me/player/{kind}", {"state": state}, method="PUT", expect_json=False)
 
 
 def item_uri(kind, identifier):
