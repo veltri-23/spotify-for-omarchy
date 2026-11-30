@@ -330,6 +330,7 @@ ColumnLayout {
     }
     Action {
       text: "󰏌"
+      tooltipText: view.ui.tr("open_in_spotify")
       Accessible.name: view.ui.tr("open_in_spotify")
       onClicked: view.ui.openItem(view.ui.queueCurrent)
     }
@@ -493,6 +494,7 @@ ColumnLayout {
         Action {
           visible: !!result.item.url && (result.queued || result.editing)
           text: "󰏌"
+          tooltipText: view.ui.tr("open_in_spotify")
           Accessible.name: view.ui.tr("open_in_spotify")
           onClicked: view.ui.openItem(result.item)
         }

@@ -1039,6 +1039,7 @@ Ui.Panel {
               enabled: root.canSeek
               activeFocusOnTab: enabled
               Accessible.name: strings.t("seek")
+              Accessible.description: strings.t("position_of").arg(root.timeLabel(liveValue)).arg(root.timeLabel(root.duration))
               Accessible.role: Accessible.Slider
               Keys.onLeftPressed: root.seekTo(root.position - step)
               Keys.onRightPressed: root.seekTo(root.position + step)
@@ -1046,6 +1047,16 @@ Ui.Panel {
               onReleased: seconds => {
                 if (dragTrack === "" || dragTrack === root.trackKey) root.seekTo(seconds)
                 dragTrack = ""
+              }
+              Rectangle {
+                // Keyboard focus is otherwise invisible on the slider.
+                anchors.fill: parent
+                anchors.margins: -Style.space(3)
+                radius: Style.space(7)
+                color: "transparent"
+                border.width: Math.max(1, Style.space(2))
+                border.color: root.accent
+                visible: seekSlider.activeFocus
               }
             }
             Copy {
@@ -1072,6 +1083,8 @@ Ui.Panel {
               visible: root.settingsKnown && !root.episode
               iconText: "󰒝"
               tooltipText: strings.t("shuffle")
+              Accessible.checkable: true
+              Accessible.checked: root.shuffleOn
               selected: root.shuffleOn
               enabled: root.localSettings || !root.apiBusy
               onClicked: root.setPlayerSetting("shuffle", root.shuffleOn ? "false" : "true")
@@ -1112,6 +1125,8 @@ Ui.Panel {
               visible: root.settingsKnown && !root.episode
               iconText: root.repeatState === "track" ? "󰑘" : "󰑖"
               tooltipText: strings.t("repeat_" + root.repeatState)
+              Accessible.checkable: true
+              Accessible.checked: root.repeatState !== "off"
               selected: root.repeatState !== "off"
               enabled: root.localSettings || !root.apiBusy
               onClicked: root.setPlayerSetting("repeat", root.repeatState === "off" ? "context"
@@ -1207,6 +1222,7 @@ Ui.Panel {
               }
               Action {
                 text: strings.t(root.lyricsVisible ? "hide_lyrics" : "show_lyrics")
+                Accessible.name: strings.t(root.lyricsVisible ? "hide_lyrics_name" : "show_lyrics_name")
                 onClicked: root.toggleLyrics()
               }
             }
@@ -1268,6 +1284,7 @@ Ui.Panel {
               value: Math.min(1, root.volumeValue)
               activeFocusOnTab: true
               Accessible.name: strings.t("volume")
+              Accessible.description: strings.t("percent").arg(Commons.I18n.formatNumber(Math.round(liveValue * 100)))
               Accessible.role: Accessible.Slider
               Keys.onLeftPressed: root.changeVolume(value - step)
               Keys.onRightPressed: root.changeVolume(value + step)
@@ -1277,6 +1294,16 @@ Ui.Panel {
                 if (root.usingConnect && (dragDevice === "" || dragDevice === root.remoteDevice?.id))
                   root.changeVolume(amount)
                 dragDevice = ""
+              }
+              Rectangle {
+                // Keyboard focus is otherwise invisible on the slider.
+                anchors.fill: parent
+                anchors.margins: -Style.space(3)
+                radius: Style.space(7)
+                color: "transparent"
+                border.width: Math.max(1, Style.space(2))
+                border.color: root.accent
+                visible: volume.activeFocus
               }
             }
             Copy {
