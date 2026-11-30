@@ -11,20 +11,38 @@ Item {
   property url source: ""
   property color ink: "white"
   property real radius: Style.space(14)
-  readonly property bool ready: (showFirst ? first : second).status === Image.Ready
+  readonly property Image front: frontIsFirst ? first : second
+  readonly property Image back: frontIsFirst ? second : first
+  readonly property bool ready: front.status === Image.Ready && String(front.source) !== ""
 
-  property bool showFirst: true
+  property bool frontIsFirst: true
 
-  // A cover already known when the panel is built sets `source` before any
-  // change handler runs, so show it directly.
-  Component.onCompleted: first.source = source
+  // The new cover loads behind the shown one and comes forward once ready.
+  // MPRIS briefly reports no art between tracks, so an empty source only
+  // clears the cover if it stays empty.
+  function update() {
+    const target = String(source)
+    if (target === "") {
+      clearLater.restart()
+      return
+    }
+    clearLater.stop()
+    if (String(front.source) === target) return
+    if (String(back.source) === target && back.status === Image.Ready) frontIsFirst = !frontIsFirst
+    else back.source = target
+  }
 
-  onSourceChanged: {
-    const incoming = showFirst ? second : first
-    incoming.source = source
-    // The incoming image flips the cover when it has loaded; an empty source
-    // has nothing to wait for.
-    if (!source || String(source) === "") showFirst = !showFirst
+  function backLoaded(image) {
+    if (image === back && image.status === Image.Ready && String(image.source) === String(source)) frontIsFirst = !frontIsFirst
+  }
+
+  onSourceChanged: update()
+  Component.onCompleted: update()
+
+  Timer {
+    id: clearLater
+    interval: 400
+    onTriggered: if (String(art.source) === "") { art.front.source = ""; art.back.source = "" }
   }
 
   // Shadow: a blurred rounded block offset below the cover.
@@ -75,9 +93,9 @@ Item {
       sourceSize.width: art.width * 2
       sourceSize.height: art.height * 2
       asynchronous: true
-      z: art.showFirst ? 1 : 0
-      opacity: art.showFirst ? 1 : 0
-      onStatusChanged: if (status === Image.Ready && !art.showFirst && String(source) === String(art.source)) art.showFirst = true
+      z: art.frontIsFirst ? 1 : 0
+      opacity: art.frontIsFirst ? 1 : 0
+      onStatusChanged: art.backLoaded(first)
       Behavior on opacity {
         id: firstFade
         SequentialAnimation {
@@ -94,9 +112,9 @@ Item {
       sourceSize.width: art.width * 2
       sourceSize.height: art.height * 2
       asynchronous: true
-      z: art.showFirst ? 0 : 1
-      opacity: art.showFirst ? 0 : 1
-      onStatusChanged: if (status === Image.Ready && art.showFirst && String(source) === String(art.source)) art.showFirst = false
+      z: art.frontIsFirst ? 0 : 1
+      opacity: art.frontIsFirst ? 0 : 1
+      onStatusChanged: art.backLoaded(second)
       Behavior on opacity {
         id: secondFade
         SequentialAnimation {
