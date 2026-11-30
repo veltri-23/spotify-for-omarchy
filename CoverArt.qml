@@ -15,6 +15,10 @@ Item {
 
   property bool showFirst: true
 
+  // A cover already known when the panel is built sets `source` before any
+  // change handler runs, so show it directly.
+  Component.onCompleted: first.source = source
+
   onSourceChanged: {
     const incoming = showFirst ? second : first
     incoming.source = source
@@ -73,7 +77,7 @@ Item {
       asynchronous: true
       z: art.showFirst ? 1 : 0
       opacity: art.showFirst ? 1 : 0
-      onStatusChanged: if (status === Image.Ready && !art.showFirst && source === art.source) art.showFirst = true
+      onStatusChanged: if (status === Image.Ready && !art.showFirst && String(source) === String(art.source)) art.showFirst = true
       Behavior on opacity {
         id: firstFade
         SequentialAnimation {
@@ -92,7 +96,7 @@ Item {
       asynchronous: true
       z: art.showFirst ? 0 : 1
       opacity: art.showFirst ? 0 : 1
-      onStatusChanged: if (status === Image.Ready && art.showFirst && source === art.source) art.showFirst = false
+      onStatusChanged: if (status === Image.Ready && art.showFirst && String(source) === String(art.source)) art.showFirst = false
       Behavior on opacity {
         id: secondFade
         SequentialAnimation {
@@ -116,6 +120,9 @@ Item {
     source: stack
     maskEnabled: true
     maskSource: roundMask
+    // Follow the mask's alpha, so the rounded corners stay antialiased.
+    maskThresholdMin: 0
+    maskSpreadAtMin: 1
     visible: art.ready
   }
 }

@@ -53,6 +53,9 @@ Item {
       brightness: -0.15
       maskEnabled: true
       maskSource: fade
+      // Without a spread the mask is all or nothing and the fade ends in a hard edge.
+      maskThresholdMin: 0
+      maskSpreadAtMin: 1
     }
   }
 }

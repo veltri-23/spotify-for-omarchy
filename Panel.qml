@@ -1081,8 +1081,12 @@ Ui.Panel {
       Keys.onSpacePressed: if (root.tab === "now") root.togglePlayback()
 
       CoverGlow {
-        anchors.fill: parent
+        // Behind the cover and title only; it fades out before the controls.
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.margins: -panel.padding
+        height: root.coverSize + Style.space(300)
         z: -1
         radius: Style.cornerRadius
         source: root.tab === "now" && root.hasPlayer ? root.coverPath(root.artUrl) : ""
