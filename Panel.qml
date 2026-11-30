@@ -576,6 +576,13 @@ Ui.Panel {
     }
   }
 
+  function cancelSignIn() {
+    if (!apiProcess.running || (apiAction !== "connect" && apiAction !== "reconnect")) return
+    // Stopping the helper closes its callback listener; nothing was saved yet.
+    apiProcess.cancelled = true
+    apiProcess.running = false
+  }
+
   function api(action, ...args) {
     if (apiProcess.running) return
     apiProcess.action = action
@@ -697,8 +704,13 @@ Ui.Panel {
     property string action: ""
     property string view: ""
     property var args: []
+    property bool cancelled: false
 
     onCompleted: result => {
+      if (cancelled) {
+        cancelled = false
+        return
+      }
       if (result.error) {
         if (result.error === "connect") {
           root.sessionExpired()

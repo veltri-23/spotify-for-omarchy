@@ -27,6 +27,7 @@
   "sign_in_failed": "Sign-in failed. Check the redirect URI and try again.",
   "invalid_client": "Enter the 32-character Spotify Client ID.",
   "disconnect": "Disconnect",
+  "disconnect_confirm": "Disconnect your Spotify account from this panel? You’ll need your Client ID to sign in again.",
   "query": "Search Spotify",
   "no_results": "No results found.",
   "active_device": "Plays on your active Spotify device",

@@ -16,6 +16,7 @@ ColumnLayout {
 
   property int highlighted: -1
   property var contextItem: null
+  property bool confirmDisconnect: false
 
   function openActions(item, anchor) {
     contextItem = item
@@ -61,6 +62,7 @@ ColumnLayout {
 
   onSearchingChanged: {
     highlighted = -1
+    confirmDisconnect = false
     if (searching) focusSearch()
   }
 
@@ -570,6 +572,33 @@ ColumnLayout {
       return view.ui.notice ? view.ui.tr(view.ui.notice) : ""
     }
   }
+  Action {
+    visible: view.ui.apiBusy && (view.ui.apiAction === "connect" || view.ui.apiAction === "reconnect")
+    text: view.ui.tr("cancel")
+    onClicked: view.ui.cancelSignIn()
+  }
+
+  RowLayout {
+    visible: view.searching && view.confirmDisconnect
+    Layout.fillWidth: true
+    Caption {
+      Layout.fillWidth: true
+      wrapMode: Text.Wrap
+      text: view.ui.tr("disconnect_confirm")
+    }
+    Action {
+      text: view.ui.tr("cancel")
+      onClicked: view.confirmDisconnect = false
+    }
+    Action {
+      text: view.ui.tr("disconnect")
+      enabled: !view.ui.apiBusy
+      onClicked: {
+        view.confirmDisconnect = false
+        view.ui.api("disconnect")
+      }
+    }
+  }
 
 
   RowLayout {
@@ -592,8 +621,8 @@ ColumnLayout {
       visible: view.searching
       iconText: "󰍃"
       tooltipText: view.ui.tr("disconnect")
-      enabled: !view.ui.apiBusy
-      onClicked: view.ui.api("disconnect")
+      enabled: !view.ui.apiBusy && !view.confirmDisconnect
+      onClicked: view.confirmDisconnect = true
     }
   }
 }
