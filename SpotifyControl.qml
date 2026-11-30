@@ -11,17 +11,20 @@ Ui.Button {
   // An on/off setting such as Shuffle: on reads as a green icon with a dot,
   // so it stays distinct from the hover and focus tint.
   property bool toggle: false
+  // A toggle's state. Kept apart from `selected`, which Ui.Button answers by
+  // recoloring the icon with the theme's selected color.
+  property bool checked: false
   // Focus from Tab, not from a click (clicking focuses the button under the pointer).
   property bool keyboardFocus: false
 
   focusable: true
-  foreground: tone === "primary" ? "#101b14" : toggle && selected ? highlightColor : ink
+  foreground: tone === "primary" ? "#101b14" : toggle && checked ? highlightColor : ink
   accent: highlightColor
   background: tone === "soft" ? Qt.alpha(ink, 0.075) : "transparent"
   radius: tone === "primary" ? height / 2 : Style.space(tone === "chip" ? 14 : 7)
   opacity: enabled ? 1 : 0.42
   color: tone === "primary" ? (hot ? Qt.lighter(highlightColor, 1.13) : highlightColor)
-    : selected && !toggle ? Qt.alpha(ink, 0.15)
+    : selected ? Qt.alpha(ink, 0.15)
     : hot || activeFocus ? Qt.alpha(ink, 0.10) : background
   fontSize: Style.font.body
   horizontalPadding: Style.space(tone === "chip" ? 8 : 10)
@@ -34,7 +37,7 @@ Ui.Button {
   Accessible.onPressAction: if (enabled) clicked()
 
   Rectangle {
-    visible: control.toggle && control.selected
+    visible: control.toggle && control.checked
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
     anchors.bottomMargin: Style.space(1)

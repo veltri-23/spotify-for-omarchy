@@ -179,6 +179,9 @@ Ui.Panel {
 
   onOpenedChanged: {
     if (opened) {
+      // The position is read once a second; show the current one at once.
+      player?.positionChanged()
+      connectClock = Date.now()
       coverMisses = ({})
       requestCover(artUrl)
       refreshAccount()
@@ -1124,7 +1127,7 @@ Ui.Panel {
               toggle: true
               Accessible.checkable: true
               Accessible.checked: root.shuffleOn
-              selected: root.shuffleOn
+              checked: root.shuffleOn
               enabled: root.localSettings || !root.apiBusy
               onClicked: root.setPlayerSetting("shuffle", root.shuffleOn ? "false" : "true")
             }
@@ -1167,7 +1170,7 @@ Ui.Panel {
               toggle: true
               Accessible.checkable: true
               Accessible.checked: root.repeatState !== "off"
-              selected: root.repeatState !== "off"
+              checked: root.repeatState !== "off"
               enabled: root.localSettings || !root.apiBusy
               onClicked: root.setPlayerSetting("repeat", root.repeatState === "off" ? "context"
                 : root.repeatState === "context" ? "track" : "off")
