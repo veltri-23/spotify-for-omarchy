@@ -2,6 +2,12 @@
 
 A native Spotify panel for the [Omarchy](https://omarchy.org) shell bar: album art, playback controls, seeking, volume, synchronized lyrics, Up Next, Spotify Connect devices, your library, and search.
 
+<p align="center">
+  <img src="docs/now-playing.png" alt="Now Playing with synchronized lyrics" width="31%">
+  <img src="docs/search.png" alt="Search filtered to albums" width="31%">
+  <img src="docs/progress-styles.png" alt="Progress bar styles" width="31%">
+</p>
+
 ## Install
 
 ```bash
