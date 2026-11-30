@@ -433,7 +433,7 @@ def word_synced_lines(record):
     if not isinstance(line, dict) or not lyric_time(line.get("start_ms")):
       continue
     text, start = line.get("text"), line["start_ms"]
-    if not isinstance(text, str) or not text.strip() or len(text) > 512:
+    if not isinstance(text, str) or len(text) > 512:
       continue
     segments = line.get("words")
     words = []
@@ -443,10 +443,18 @@ def word_synced_lines(record):
           continue
         part, when = segment.get("text"), segment.get("start_ms")
         if isinstance(part, str) and 0 < len(part) <= 160 and lyric_time(when):
-          words.append({"text": part, "start": when})
+          word = {"text": part, "start": when}
+          end = segment.get("end_ms")
+          if lyric_time(end) and end >= when:
+            word["end"] = end
+          words.append(word)
     if "".join(word["text"] for word in words) != text:
       words = []
-    result.append({"text": text, "start": start, "words": words})
+    entry = {"text": text.strip() if not words else text, "start": start, "words": words}
+    end = line.get("end_ms")
+    if lyric_time(end) and end >= start:
+      entry["end"] = end
+    result.append(entry)
   return result
 
 
@@ -466,7 +474,13 @@ def lrc_lines(source):
   return rows[:400]
 
 
+def break_marker(start):
+  return {"text": "", "start": start, "instrumental": True}
+
+
 def lyric_payload(record, seconds):
+  if record.get("instrumental") is True:
+    return {"lines": [break_marker(0)], "timed": True}
   rows = word_synced_lines(record) or lrc_lines(record.get("syncedLyrics"))
   if not any(row["text"] for row in rows):
     plain = record.get("plainLyrics")
@@ -475,19 +489,34 @@ def lyric_payload(record, seconds):
     return {"lines": [{"text": line[:512]} for line in plain.strip()[:16000].splitlines()[:400]], "timed": False}
 
   rows.sort(key=lambda row: row["start"])
+  result = [break_marker(0)] if rows[0]["start"] >= 3000 else []
   for index, line in enumerate(rows):
-    if line["words"] or not line["text"]:
+    if not line["text"]:
+      if not result or not result[-1].get("instrumental"):
+        result.append(break_marker(line["start"]))
       continue
-    parts = re.findall(r"\S+\s*", line["text"])
-    # Spread untimed words across the line and cap the estimate during rests.
     boundary = rows[index + 1]["start"] if index + 1 < len(rows) else seconds * 1000
-    span = max(0, min(boundary - line["start"], len(parts) * 450))
-    line["words"] = [
-      {"text": word, "start": line["start"] + span * n // len(parts)}
-      for n, word in enumerate(parts)
-    ]
-    line["estimated"] = True
-  return {"lines": rows, "timed": True}
+    words = line["words"]
+    if words:
+      # Prefer the end of the final sung word, even if the line timestamp
+      # was stretched to the following line. Leave a beat for its release.
+      last_word = max(words, key=lambda word: word["start"])
+      end = last_word.get("end", last_word["start"] + 750)
+      min_rest = 4000
+    else:
+      parts = re.findall(r"\S+\s*", line["text"])
+      span = max(0, min(boundary - line["start"], len(parts) * 450))
+      line["words"] = [
+        {"text": word, "start": line["start"] + span * n // len(parts)}
+        for n, word in enumerate(parts)
+      ]
+      end = line.get("end", line["start"] + max(5500, len(parts) * 600))
+      min_rest = 6500
+
+    result.append(line)
+    if boundary - end >= min_rest:
+      result.append(break_marker(end))
+  return {"lines": result, "timed": True}
 
 
 def lyrics(title, artist, album, duration):

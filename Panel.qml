@@ -33,13 +33,17 @@ Ui.Panel {
   }
   readonly property bool playing: !!player?.isPlaying
 
-  function openSpotify() {
+  function openSpotify(url = "") {
     close()
     const app = DesktopEntries.byId("spotify") ?? DesktopEntries.byId("com.spotify.Client")
-    if (app)
-      Quickshell.execDetached(["uwsm-app", "--", "gtk-launch", app.id + ".desktop"])
-    else
-      Quickshell.execDetached(["omarchy-launch-webapp", "https://open.spotify.com/"])
+    if (app) {
+      const command = ["uwsm-app", "--", "gtk-launch", app.id + ".desktop"]
+      // Pass the catalog URL to Spotify itself. Its Linux client can
+      // ignore colon-form URIs when launched through the desktop entry.
+      Quickshell.execDetached(url ? command.concat(url) : command)
+    } else {
+      Quickshell.execDetached(["omarchy-launch-webapp", url || "https://open.spotify.com/"])
+    }
   }
 
   Commons.Translations {
@@ -230,8 +234,9 @@ Ui.Panel {
   }
 
   function openItem(item) {
-    if (item && /^https:\/\/open\.spotify\.com\/(track|album|playlist|artist|show|episode)\/[A-Za-z0-9]{22}$/.test(item.url))
-      Quickshell.execDetached(["xdg-open", item.url])
+    const url = item?.url ?? ""
+    if (/^https:\/\/open\.spotify\.com\/(track|album|playlist|artist|show|episode)\/[A-Za-z0-9]{22}$/.test(url))
+      openSpotify(url)
   }
 
   function playFromCatalog(item, useContext) {
@@ -686,27 +691,18 @@ Ui.Panel {
               timed: root.followTime
               elapsed: root.position * 1000
               seekable: root.canSeek
+              breakLabel: strings.t("instrumental_break")
               onLineSelected: start => root.seekTo(start / 1000)
               ink: root.foreground
               highlightInk: root.accent
               family: root.bar?.fontFamily ?? Style.font.family
             }
 
-            RowLayout {
-              visible: root.hasLyrics
-              Layout.fillWidth: true
-              Copy {
-                Layout.fillWidth: true
-                font.pixelSize: Style.font.caption
-                opacity: 0.7
-                text: strings.t(!root.followTime ? "lyrics_plain" : lyricView.estimated ? "lyrics_estimated"
-                  : lyricView.wordTimed ? "lyrics_word_sync" : "lyrics_synced")
-              }
-              Action {
-                visible: root.followTime && !lyricView.following
-                text: strings.t("follow_lyrics")
-                onClicked: lyricView.following = true
-              }
+            Action {
+              visible: root.hasLyrics && root.followTime && !lyricView.following
+              Layout.alignment: Qt.AlignRight
+              text: strings.t("follow_lyrics")
+              onClicked: lyricView.following = true
             }
           }
 

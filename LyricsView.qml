@@ -13,12 +13,10 @@ ListView {
   required property real elapsed
   required property bool timed
   required property bool seekable
+  required property string breakLabel
   signal lineSelected(real start)
   property bool following: true
 
-  readonly property var activeEntry: activeLine >= 0 ? model[activeLine] : null
-  readonly property bool estimated: activeEntry?.estimated ?? false
-  readonly property bool wordTimed: (activeEntry?.words?.length ?? 0) > 0 && !estimated
   readonly property int activeLine: {
     if (!timed) return -1
     let low = 0
@@ -54,7 +52,8 @@ ListView {
     id: row
     required property int index
     required property var modelData
-    readonly property bool active: view.activeLine === index && modelData.text !== ""
+    readonly property bool instrumental: modelData.instrumental ?? false
+    readonly property bool active: view.activeLine === index
     readonly property var words: modelData.words ?? []
     readonly property bool clickable: view.timed && view.seekable && !!modelData.text
 
@@ -65,7 +64,7 @@ ListView {
     }
 
     Accessible.role: clickable ? Accessible.Button : Accessible.StaticText
-    Accessible.name: modelData.text
+    Accessible.name: instrumental ? view.breakLabel : modelData.text
     Accessible.onPressAction: jump()
 
     HoverHandler {
@@ -91,10 +90,12 @@ ListView {
       x: Style.space(10)
       anchors.verticalCenter: parent.verticalCenter
       visible: !row.active || !row.words.length
-      text: row.modelData.text || " "
+      text: row.instrumental ? "♪  ·  ·  ·" : row.modelData.text || " "
+      horizontalAlignment: row.instrumental ? Text.AlignHCenter : Text.AlignLeft
       textFormat: Text.PlainText
       wrapMode: Text.Wrap
-      color: view.timed ? Qt.alpha(view.ink, 0.56) : view.ink
+      color: row.active && row.instrumental ? view.highlightInk
+        : view.timed ? Qt.alpha(view.ink, 0.56) : view.ink
       font.family: view.family
       font.pixelSize: Style.font.title
       font.bold: true

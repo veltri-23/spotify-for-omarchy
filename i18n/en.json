@@ -11,7 +11,7 @@
   "volume": "Spotify volume",
   "percent": "%1%",
   "lyrics": "Lyrics",
-  "lyrics_source": "Load from LRCLIB and follow new tracks while this panel is open.",
+  "lyrics_source": "Load lyrics and follow new tracks while this panel is open.",
   "load_lyrics": "Load lyrics",
   "no_lyrics": "Lyrics are unavailable for this track.",
   "loading": "Loading…",
@@ -33,10 +33,6 @@
   "spotify_denied": "Spotify denied the request. Check Premium and the app’s user access.",
   "no_device": "Start Spotify on a device and try again.",
   "rate_limited": "Too many requests. Try again in a moment.",
-  "lyrics_plain": "Untimed lyrics · LRCLIB",
-  "lyrics_estimated": "Line sync · estimated word timing",
-  "lyrics_word_sync": "Word sync · LRCLIB",
-  "lyrics_synced": "Line sync · LRCLIB",
   "follow_lyrics": "Follow playback",
   "time": "%1:%2",
   "remaining": "−%1",
@@ -77,5 +73,6 @@
   "pin_limit": "You can pin up to 20 playlists.",
   "no_pins": "Pin a playlist from Library → Playlists to find it here.",
   "playlist_limited": "Spotify only allows this app to browse playlists you own or collaborate on. You can still try Play or open this playlist in Spotify.",
-  "open_in_spotify": "Open in Spotify"
+  "open_in_spotify": "Open in Spotify",
+  "instrumental_break": "Instrumental break"
 }
