@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
@@ -77,12 +76,33 @@ Ui.Panel {
   readonly property bool hasLyrics: lyricLines.length > 0
   readonly property bool followTime: lyricsTimed && !!player?.positionSupported
   property string lyricsStatus: ""
-  property string searchStatus: ""
+  property string catalogStatus: ""
+  property string notice: ""
   property bool connected: false
-  property var tracks: []
+  property bool expanded: false
+  property var catalogRows: []
+  property var queueCurrent: null
+  property var pins: []
+  property var detailStack: []
+  readonly property var detail: detailStack.length ? detailStack[detailStack.length - 1] : null
+  property string libraryKind: "playlist"
+  property string searchKind: "track"
+  property string searchQuery: ""
+  property int nextOffset: 0
+  property int catalogPageOffset: 0
+  readonly property bool apiBusy: apiProcess.running
+  readonly property string apiAction: apiProcess.action
+  property bool shuffle: false
+  property string repeatMode: "off"
+  property bool playerSettingsKnown: false
+  readonly property bool episode: String(player?.metadata["xesam:url"] ?? "").includes("/episode/")
+    || String(player?.metadata["mpris:trackid"] ?? "").includes("/episode/")
 
   onOpenedChanged: {
-    if (opened) fetchArtwork()
+    if (opened) {
+      fetchArtwork()
+      if (!apiBusy) api("status")
+    }
     else {
       tab = "now"
       lyricsEnabled = false
@@ -96,7 +116,8 @@ Ui.Panel {
     lyricLines = []
     lyricsTimed = false
     lyricsStatus = ""
-    if (opened && tab === "now" && lyricsEnabled) Qt.callLater(fetchLyrics)
+    if (opened && tab === "now" && lyricsEnabled && !episode) Qt.callLater(fetchLyrics)
+    if (opened && tab === "queue" && expanded && !apiBusy) Qt.callLater(loadView)
   }
 
   function togglePlayback() {
@@ -134,26 +155,114 @@ Ui.Panel {
     if (player?.volumeSupported) player.volume = Math.max(0, Math.min(1, amount))
   }
 
+  function tr(key) { return strings.t(key) }
+
   function selectTab(name) {
+    if (tab === name || apiBusy) return
     tab = name
-    if (name === "search") api("status")
-    if (name === "now" && lyricsEnabled && !hasLyrics && !lyricsStatus) fetchLyrics()
+    detailStack = []
+    catalogRows = []
+    queueCurrent = null
+    nextOffset = 0
+    catalogStatus = ""
+    notice = ""
+    if (name === "now") {
+      if (lyricsEnabled && !hasLyrics && !lyricsStatus) fetchLyrics()
+      if (expanded) api("player_state")
+    } else {
+      api("status")
+    }
   }
 
-  function fetchLyrics() {
-    if (!title || !artist || lyricsProcess.running) return
-    lyricsEnabled = true
-    lyricsStatus = ""
-    lyricsProcess.key = trackKey
-    invoke(lyricsProcess, ["lyrics", title, player?.metadata["xesam:artist"]?.[0] || artist, album, String(Math.round(player?.length ?? 0))])
+  function loadView(offset = 0) {
+    if (!connected || apiBusy) return
+    const page = String(offset)
+    if (detail) api("browse", detail.kind, detail.id, page)
+    else if (tab === "search" && searchQuery) api("search", searchQuery, searchKind, page)
+    else if (!expanded) return
+    else if (tab === "library") {
+      if (libraryKind === "pinned") {
+        catalogRows = pins
+        catalogStatus = pins.length ? "" : "no_pins"
+      } else api("library", libraryKind, page)
+    } else if (tab === "queue" || tab === "devices") api(tab)
+  }
+
+  function loadMore() { if (nextOffset > 0) loadView(nextOffset) }
+
+  function clearPage() {
+    catalogRows = []
+    nextOffset = 0
+    catalogStatus = ""
+    notice = ""
+  }
+
+  function runSearch(query) {
+    if (apiBusy || !query) return
+    searchQuery = query
+    clearPage()
+    loadView()
+  }
+
+  function setFilter(kind, query) {
+    if (apiBusy) return
+    clearPage()
+    if (tab === "library") libraryKind = kind
+    else {
+      searchKind = kind
+      searchQuery = query
+    }
+    loadView()
+  }
+
+  function browseItem(item) {
+    if (apiBusy) return
+    clearPage()
+    detailStack = detailStack.concat(item)
+    loadView()
+  }
+
+  function goBack() {
+    if (apiBusy) return
+    clearPage()
+    detailStack = detailStack.slice(0, -1)
+    loadView()
+  }
+
+  function openItem(item) {
+    if (item && /^https:\/\/open\.spotify\.com\/(track|album|playlist|artist|show|episode)\/[A-Za-z0-9]{22}$/.test(item.url))
+      Quickshell.execDetached(["xdg-open", item.url])
+  }
+
+  function playFromCatalog(item, useContext) {
+    const context = useContext ? detail : null
+    api("play", item.kind, item.id, String(item.resume ?? 0), context?.kind ?? "", context?.id ?? "")
+  }
+
+  function isPinned(id) { return pins.some(item => item.id === id) }
+
+  function setPlayerSetting(kind, value) {
+    api("player_setting", kind, value)
   }
 
   function api(action, ...args) {
     if (apiProcess.running) return
     apiProcess.action = action
-    searchStatus = ""
-    if (action === "search") tracks = []
+    apiProcess.args = args
+    apiProcess.view = tab
+    catalogStatus = ""
+    notice = ""
+    if (action === "search" || action === "library" || action === "browse")
+      catalogPageOffset = Number(args[args.length - 1])
     invoke(apiProcess, [action, ...args])
+  }
+
+  function fetchLyrics() {
+    if (!title || !artist || episode || lyricsProcess.running) return
+    lyricsEnabled = true
+    lyricsStatus = ""
+    lyricsProcess.key = trackKey
+    invoke(lyricsProcess, ["lyrics", title, player?.metadata["xesam:artist"]?.[0] || artist, album, String(Math.round(player?.length ?? 0))])
   }
 
   component Request: Process {
@@ -193,21 +302,77 @@ Ui.Panel {
   Request {
     id: apiProcess
     property string action: ""
+    property string view: ""
+    property var args: []
+
     onCompleted: result => {
       if (result.error) {
-        if (result.error === "connect") root.connected = false
-        else root.searchStatus = result.error
+        if (result.error === "connect") {
+          root.connected = false
+          root.expanded = false
+        } else if (view === root.tab || action === "connect" || action === "reconnect") {
+          root.catalogStatus = result.error
+        }
         return
       }
       switch (action) {
-      case "status": root.connected = result.connected; break
-      case "connect": root.connected = true; break
-      case "disconnect": root.connected = false; root.tracks = []; break
-      case "search":
-        root.tracks = result.tracks
-        if (!root.tracks.length) root.searchStatus = "no_results"
+      case "status":
+      case "connect":
+      case "reconnect":
+        root.connected = result.connected
+        root.expanded = result.expanded
+        root.pins = result.pins ?? []
+        if (root.opened) {
+          if (root.tab === "now") {
+            if (root.expanded) Qt.callLater(() => root.api("player_state"))
+          } else Qt.callLater(root.loadView)
+        }
         break
-      case "play": root.tab = "now"; break
+      case "disconnect":
+        root.connected = false
+        root.expanded = false
+        root.playerSettingsKnown = false
+        root.clearPage()
+        break
+      case "player_state":
+        root.playerSettingsKnown = result.shuffle !== undefined
+        root.shuffle = result.shuffle ?? false
+        root.repeatMode = result.repeat ?? "off"
+        break
+      case "player_setting":
+        if (args[0] === "shuffle") root.shuffle = args[1] === "true"
+        else root.repeatMode = args[1]
+        break
+      case "play":
+        Qt.callLater(() => root.selectTab("now"))
+        break
+      case "enqueue":
+        if (view === root.tab) root.notice = "queued"
+        break
+      case "pin":
+        root.pins = result.pins
+        if (root.tab === "library" && root.libraryKind === "pinned" && !root.detail) {
+          root.catalogRows = root.pins
+          root.catalogStatus = root.pins.length ? "" : "no_pins"
+        }
+        break
+      case "transfer":
+        if (root.opened && root.tab === "devices") Qt.callLater(root.loadView)
+        break
+      case "queue":
+      case "devices":
+      case "search":
+      case "browse":
+      case "library":
+        if (view !== root.tab) break
+        const append = action !== "queue" && action !== "devices" && root.catalogPageOffset > 0
+        root.catalogRows = append ? root.catalogRows.concat(result.rows) : result.rows
+        root.nextOffset = result.next ?? 0
+        if (action === "queue") root.queueCurrent = result.current
+        if (action === "library" && result.pins?.length) root.pins = result.pins
+        if (!root.catalogRows.length)
+          root.catalogStatus = action === "queue" ? "queue_empty" : action === "devices" ? "no_devices" : "no_results"
+        break
       }
     }
   }
@@ -222,21 +387,6 @@ Ui.Panel {
 
   component Action: Ui.Button {
     focusable: true
-  }
-
-  component Entry: Controls.TextField {
-    color: root.foreground
-    placeholderTextColor: Qt.alpha(root.foreground, 0.65)
-    selectionColor: root.accent
-    selectedTextColor: "#101010"
-    font.family: root.bar?.fontFamily ?? Style.font.family
-    font.pixelSize: Style.font.body
-    implicitHeight: Style.space(36)
-    background: Rectangle {
-      radius: Style.space(6)
-      color: Qt.alpha(root.foreground, 0.07)
-      border.color: parent.activeFocus ? root.accent : Qt.alpha(root.foreground, 0.2)
-    }
   }
 
   // Quickshell interpolates MPRIS time locally. Read it only while visible.
@@ -301,13 +451,22 @@ Ui.Panel {
             text: strings.t("now")
             accent: root.accent
             selected: root.tab === "now"
+            enabled: !root.apiBusy
             onClicked: root.selectTab("now")
           }
           Action {
             text: strings.t("search")
             accent: root.accent
             selected: root.tab === "search"
+            enabled: !root.apiBusy
             onClicked: root.selectTab("search")
+          }
+          Action {
+            text: strings.t("library")
+            accent: root.accent
+            selected: root.tab === "library"
+            enabled: !root.apiBusy
+            onClicked: root.selectTab("library")
           }
         }
 
@@ -425,6 +584,11 @@ Ui.Panel {
             LayoutMirroring.childrenInherit: true
 
             Action {
+              visible: root.episode && root.canSeek
+              text: strings.t("rewind_15")
+              onClicked: root.seekTo(root.position - 15)
+            }
+            Action {
               iconText: "󰒮"
               tooltipText: strings.t("previous")
               enabled: !!root.player?.canGoPrevious
@@ -444,10 +608,48 @@ Ui.Panel {
               enabled: !!root.player?.canGoNext
               onClicked: root.player?.next()
             }
+            Action {
+              visible: root.episode && root.canSeek
+              text: strings.t("forward_15")
+              onClicked: root.seekTo(root.position + 15)
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Style.space(5)
+            Action {
+              text: strings.t("up_next")
+              enabled: !root.apiBusy
+              onClicked: root.selectTab("queue")
+            }
+            Action {
+              text: strings.t("play_on")
+              enabled: !root.apiBusy
+              onClicked: root.selectTab("devices")
+            }
+            Item { Layout.fillWidth: true }
+            Action {
+              visible: root.playerSettingsKnown && !root.episode
+              iconText: "󰒝"
+              Accessible.name: strings.t("shuffle")
+              selected: root.shuffle
+              enabled: !root.apiBusy
+              onClicked: root.setPlayerSetting("shuffle", root.shuffle ? "false" : "true")
+            }
+            Action {
+              visible: root.playerSettingsKnown && !root.episode
+              iconText: root.repeatMode === "track" ? "󰑘" : "󰑖"
+              Accessible.name: strings.t("repeat_" + root.repeatMode)
+              selected: root.repeatMode !== "off"
+              enabled: !root.apiBusy
+              onClicked: root.setPlayerSetting("repeat", root.repeatMode === "off" ? "context"
+                : root.repeatMode === "context" ? "track" : "off")
+            }
           }
 
           ColumnLayout {
-            visible: !!root.title && !!root.artist
+            visible: !!root.title && !!root.artist && !root.episode
             Layout.fillWidth: true
             spacing: Style.space(8)
 
@@ -479,7 +681,7 @@ Ui.Panel {
               visible: root.hasLyrics
               Layout.fillWidth: true
               Layout.preferredHeight: Math.max(Style.space(76),
-                Math.min(Style.space(226), panel.availableCardHeight - Style.space(root.showPosition ? 420 : 378)))
+                Math.min(Style.space(226), panel.availableCardHeight - Style.space(root.showPosition ? 462 : 420)))
               model: root.lyricLines
               timed: root.followTime
               elapsed: root.position * 1000
@@ -544,119 +746,11 @@ Ui.Panel {
           }
         }
 
-        ColumnLayout {
-          visible: root.tab === "search"
+        CatalogView {
+          visible: root.tab !== "now"
           Layout.fillWidth: true
-          spacing: Style.space(8)
-
-          Copy {
-            Layout.fillWidth: true
-            visible: !root.connected
-            wrapMode: Text.Wrap
-            opacity: 0.72
-            text: strings.t("search_setup")
-          }
-          RowLayout {
-            Layout.fillWidth: true
-            visible: !root.connected
-            Entry {
-              id: client
-              Layout.fillWidth: true
-              placeholderText: strings.t("client_id")
-              maximumLength: 32
-              onAccepted: if (text.length === 32) root.api("connect", text.trim())
-            }
-            Action {
-              text: strings.t("sign_in")
-              accent: root.accent
-              selected: true
-              enabled: client.text.length === 32 && !apiProcess.running
-              onClicked: root.api("connect", client.text.trim())
-            }
-          }
-          Action {
-            visible: !root.connected
-            text: strings.t("developer_dashboard")
-            onClicked: Quickshell.execDetached(["xdg-open", "https://developer.spotify.com/dashboard"])
-          }
-          Copy {
-            Layout.fillWidth: true
-            visible: !root.connected
-            font.pixelSize: Style.font.caption
-            text: strings.t("callback").arg(root.redirect)
-          }
-          RowLayout {
-            Layout.fillWidth: true
-            visible: root.connected
-            Entry {
-              id: query
-              Layout.fillWidth: true
-              placeholderText: strings.t("query")
-              maximumLength: 160
-              onAccepted: if (text.trim()) root.api("search", text.trim())
-            }
-            Action {
-              text: strings.t("search")
-              accent: root.accent
-              selected: true
-              enabled: !!query.text.trim() && !apiProcess.running
-              onClicked: root.api("search", query.text.trim())
-            }
-          }
-
-          Copy {
-            Layout.fillWidth: true
-            visible: text !== ""
-            wrapMode: Text.Wrap
-            text: apiProcess.running && apiProcess.action === "connect" ? strings.t("finish_browser")
-              : apiProcess.running && apiProcess.action !== "status" ? strings.t("loading")
-              : root.searchStatus ? strings.t(root.searchStatus) : ""
-          }
-
-          Repeater {
-            model: root.tracks
-            delegate: Rectangle {
-              id: resultRow
-              required property var modelData
-              Layout.fillWidth: true
-              Layout.preferredHeight: Style.space(46)
-              radius: Style.space(5)
-              color: Qt.alpha(root.foreground, 0.07)
-
-              RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Style.space(10)
-                anchors.rightMargin: Style.space(6)
-                ColumnLayout {
-                  Layout.fillWidth: true
-                  spacing: Style.space(2)
-                  Copy { Layout.fillWidth: true; text: resultRow.modelData.title; font.bold: true }
-                  Copy { Layout.fillWidth: true; text: resultRow.modelData.artist; opacity: 0.7; font.pixelSize: Style.font.caption }
-                }
-                Action {
-                  text: strings.t("play")
-                  iconText: "󰐊"
-                  enabled: !apiProcess.running
-                  onClicked: root.api("play", resultRow.modelData.id)
-                }
-              }
-            }
-          }
-          RowLayout {
-            visible: root.connected
-            Layout.fillWidth: true
-            Copy {
-              Layout.fillWidth: true
-              opacity: 0.65
-              font.pixelSize: Style.font.caption
-              text: strings.t("active_device")
-            }
-            Action {
-              text: strings.t("disconnect")
-              enabled: !apiProcess.running
-              onClicked: root.api("disconnect")
-            }
-          }
+          controller: root
+          heightBudget: panel.availableCardHeight
         }
       }
     }
