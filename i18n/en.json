@@ -37,5 +37,8 @@
   "lyrics_estimated": "Line sync · estimated word timing",
   "lyrics_word_sync": "Word sync · LRCLIB",
   "lyrics_synced": "Line sync · LRCLIB",
-  "follow_lyrics": "Follow playback"
+  "follow_lyrics": "Follow playback",
+  "time": "%1:%2",
+  "remaining": "−%1",
+  "seek": "Seek in track"
 }

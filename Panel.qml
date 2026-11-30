@@ -64,7 +64,11 @@ Ui.Panel {
   readonly property string artist: player?.trackArtist.slice(0, 160) ?? ""
   readonly property string album: player?.trackAlbum.slice(0, 160) ?? ""
   readonly property string artUrl: player?.trackArtUrl ?? ""
-  readonly property string trackKey: JSON.stringify([title, artist, album])
+  readonly property string trackKey: JSON.stringify([player?.metadata["mpris:trackid"] ?? "", title, artist, album])
+  readonly property real duration: player?.length ?? 0
+  readonly property real position: player?.position ?? 0
+  readonly property bool showPosition: duration > 0 && !!player?.positionSupported
+  readonly property bool canSeek: showPosition && !!player?.canSeek
   property string tab: "now"
   property string artwork: ""
   property var lyricLines: []
@@ -111,6 +115,19 @@ Ui.Panel {
       artProcess.key = artUrl
       invoke(artProcess, ["artwork", artUrl])
     }
+  }
+
+  function seekTo(seconds) {
+    if (canSeek && Number.isFinite(seconds))
+      player.position = Math.max(0, Math.min(duration, seconds))
+  }
+
+  function timeLabel(seconds) {
+    const whole = Math.max(0, Math.floor(seconds))
+    const mins = Commons.I18n.formatNumber(Math.floor(whole / 60))
+    const secs = Commons.I18n.formatNumber(whole % 60)
+    const padding = whole % 60 < 10 ? Commons.I18n.formatNumber(0) : ""
+    return strings.t("time").arg(mins).arg(padding + secs)
   }
 
   function changeVolume(amount) {
@@ -220,6 +237,14 @@ Ui.Panel {
       color: Qt.alpha(root.foreground, 0.07)
       border.color: parent.activeFocus ? root.accent : Qt.alpha(root.foreground, 0.2)
     }
+  }
+
+  // Quickshell interpolates MPRIS time locally. Read it only while visible.
+  Timer {
+    interval: root.followTime && root.hasLyrics ? 80 : 250
+    repeat: true
+    running: root.opened && root.tab === "now" && root.playing && (root.showPosition || root.followTime)
+    onTriggered: root.player?.positionChanged()
   }
 
   Ui.KeyboardPanel {
@@ -354,6 +379,45 @@ Ui.Panel {
           }
 
           RowLayout {
+            visible: root.showPosition
+            Layout.fillWidth: true
+            spacing: Style.space(8)
+            LayoutMirroring.enabled: false
+            LayoutMirroring.childrenInherit: true
+
+            Copy {
+              text: root.timeLabel(seekSlider.liveValue)
+              font.pixelSize: Style.font.caption
+            }
+            Ui.PanelSlider {
+              id: seekSlider
+              property string dragTrack: ""
+
+              Layout.fillWidth: true
+              bar: root.bar
+              fillColor: root.accent
+              value: root.position
+              maximum: root.duration
+              step: 5
+              enabled: root.canSeek
+              activeFocusOnTab: enabled
+              Accessible.name: strings.t("seek")
+              Accessible.role: Accessible.Slider
+              Keys.onLeftPressed: root.seekTo(root.position - step)
+              Keys.onRightPressed: root.seekTo(root.position + step)
+              onDraggingChanged: if (dragging) dragTrack = root.trackKey
+              onReleased: seconds => {
+                if (dragTrack === "" || dragTrack === root.trackKey) root.seekTo(seconds)
+                dragTrack = ""
+              }
+            }
+            Copy {
+              text: strings.t("remaining").arg(root.timeLabel(root.duration - seekSlider.liveValue))
+              font.pixelSize: Style.font.caption
+            }
+          }
+
+          RowLayout {
             visible: !!root.player
             Layout.alignment: Qt.AlignHCenter
             spacing: Style.space(8)
@@ -410,24 +474,17 @@ Ui.Panel {
               text: lyricsProcess.running ? strings.t("loading")
                 : root.lyricsStatus ? strings.t(root.lyricsStatus) : strings.t("lyrics_source")
             }
-            // MPRIS interpolates the clock locally. Refresh only while this view
-            // is visible and playing; pause and seek still notify via MPRIS.
-            Timer {
-              interval: 80
-              repeat: true
-              running: root.opened && root.tab === "now" && root.followTime && root.playing
-              onTriggered: root.player?.positionChanged()
-            }
-
             LyricsView {
               id: lyricView
               visible: root.hasLyrics
               Layout.fillWidth: true
               Layout.preferredHeight: Math.max(Style.space(76),
-                Math.min(Style.space(226), panel.availableCardHeight - Style.space(378)))
+                Math.min(Style.space(226), panel.availableCardHeight - Style.space(root.showPosition ? 420 : 378)))
               model: root.lyricLines
               timed: root.followTime
-              elapsed: (root.player?.position ?? 0) * 1000
+              elapsed: root.position * 1000
+              seekable: root.canSeek
+              onLineSelected: start => root.seekTo(start / 1000)
               ink: root.foreground
               highlightInk: root.accent
               family: root.bar?.fontFamily ?? Style.font.family

@@ -12,6 +12,8 @@ ListView {
   required property string family
   required property real elapsed
   required property bool timed
+  required property bool seekable
+  signal lineSelected(real start)
   property bool following: true
 
   readonly property var activeEntry: activeLine >= 0 ? model[activeLine] : null
@@ -54,11 +56,34 @@ ListView {
     required property var modelData
     readonly property bool active: view.activeLine === index && modelData.text !== ""
     readonly property var words: modelData.words ?? []
+    readonly property bool clickable: view.timed && view.seekable && !!modelData.text
+
+    function jump() {
+      if (!clickable) return
+      view.following = true
+      view.lineSelected(modelData.start)
+    }
+
+    Accessible.role: clickable ? Accessible.Button : Accessible.StaticText
+    Accessible.name: modelData.text
+    Accessible.onPressAction: jump()
+
+    HoverHandler {
+      id: hover
+      enabled: row.clickable
+      cursorShape: Qt.PointingHandCursor
+    }
+
+    TapHandler {
+      enabled: row.clickable
+      onTapped: row.jump()
+    }
     width: view.width - Style.space(8)
     height: active && words.length ? wordFlow.implicitHeight + Style.space(16)
       : line.implicitHeight + Style.space(16)
     radius: Style.space(6)
-    color: active ? Qt.alpha(view.highlightInk, 0.12) : "transparent"
+    color: active ? Qt.alpha(view.highlightInk, 0.12)
+      : hover.hovered ? Qt.alpha(view.ink, 0.09) : "transparent"
 
     Text {
       id: line
