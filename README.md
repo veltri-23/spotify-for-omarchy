@@ -31,19 +31,21 @@ Existing connections must reconnect once to grant newer permissions (library edi
 
 ## Using the panel
 
-**Now Playing** follows the active Spotify Connect device, with transport, seeking, and volume where the device permits them. Local playback and lyrics use the desktop client's MPRIS connection. The local client is recognized when its Spotify device name matches the machine's hostname.
+**Now Playing** follows the active Spotify Connect device, with transport, seeking, and volume where the device permits them. Local playback and lyrics use the desktop client's MPRIS connection. The local client is recognized when its Spotify device name matches the machine's hostname, or when it is playing the same song as the active computer. Shuffle and Repeat for local playback follow the desktop client directly.
 
-**Lyrics** come from [LRCLIB](https://lrclib.net) when requested. The panel remembers whether lyrics are shown and looks up new tracks while Now Playing is open with lyrics shown. It uses published line and word timings when available, estimates word timing when the source only provides line timestamps, and marks instrumental breaks. Select a timed line to jump to it when Spotify supports seeking.
+**Lyrics** come from [LRCLIB](https://lrclib.net) when requested. The panel remembers whether lyrics are shown and looks up new tracks while Now Playing is open with lyrics shown. It uses published line and word timings when available, estimates word timing when the source only provides line timestamps, and marks instrumental breaks. Select a timed line to jump to it when Spotify supports seeking; the list holds still while the pointer is over it. Lyrics for recent tracks are remembered.
 
-**Up Next** shows the active device's queue. **Library** includes pinned items, recently played music (up to 25 tracks), playlists, Liked Songs, saved albums, podcasts, and saved episodes. **Search** filters by songs, albums, artists, playlists, shows, and episodes.
+**Up Next** shows the active device's queue; choose a song to skip ahead to it. **Library** includes pinned items, recently played music (up to 25 tracks), playlists, Liked Songs, saved albums, podcasts, and saved episodes. **Search** filters by songs, albums, artists, playlists, shows, and episodes. Track rows name their album, so versions that share a title can be told apart. A Liked Songs track plays within all of Liked Songs, so Next, Shuffle, and Repeat cover the whole library.
 
-Pin a playlist or podcast episode from Library or Search to add it to Favorites; Now Playing shows up to three. A podcast shortcut resumes at Spotify's saved position. The heart saves or removes the current track from Liked Songs. **Add to playlist** lists playlists you can edit, or creates a new private playlist. **Library → Playlists → Browse → Edit** renames a playlist, reorders tracks, or removes a track after confirmation.
+Pin a playlist, album, or podcast episode from Library or Search to add it to Favorites; Now Playing shows up to three. A podcast shortcut resumes at Spotify's saved position. The heart saves or removes the current track from Liked Songs. **Add to playlist** lists playlists you can edit, or creates a new private playlist. **Library → Playlists → Browse → Edit** renames a playlist, reorders tracks, or removes a track after confirmation.
 
-The palette button next to the seek bar opens the progress-style picker; the choice is remembered. An illustrated easter egg temporarily replaces the seek bar for Snoop Dogg and Dr. Dre's *2001*.
+The palette button next to the seek bar opens the progress-style picker; the choice is remembered. An illustrated easter egg temporarily replaces the seek bar for Snoop Dogg and Dr. Dre's *2001*; turn off **Track easter eggs** in the picker to keep your style everywhere.
 
 ### Keyboard
 
-- **Ctrl+F** opens Search; **↑/↓** select a result, **Enter** opens or plays it, **Shift+Enter** adds a track or episode to Up Next.
+- **Ctrl+F** opens Search.
+- In any list, **↑/↓** select a row, **Enter** opens or plays it (in Up Next, skips to it), and **Shift+Enter** adds a track or episode to Up Next.
+- **Tab** moves between controls; the focused one is outlined.
 - **Space** or **Enter** toggles playback on Now Playing; **Alt+↑/↓** changes volume.
 - **Ctrl+Shift+S** opens the progress-style picker.
 - **Escape** goes back, then closes the panel.
@@ -55,5 +57,10 @@ The palette button next to the seek bar opens the progress-style picker; the cho
 - `spotify.py` — Spotify Web API, LRCLIB, and cover-cache requests, run per action
 - `i18n/en.json` — strings
 - `art/` — progress-style artwork
+- `tests/` — backend tests against a fake Spotify API (`python3 -m unittest discover -s tests`) and static checks (`python3 tests/check_plugin.py`)
 
 State lives in `~/.local/state/omarchy/spotify-panel/` (`session.json`, `pins.json`, `preferences.json`); covers are cached in `~/.cache/omarchy/spotify-covers/`.
+
+## License
+
+[MIT](LICENSE).
