@@ -20,6 +20,7 @@ SESSION = STATE_DIR / "session.json"
 PINS = STATE_DIR / "pins.json"
 PREFERENCES = STATE_DIR / "preferences.json"
 COVER_CACHE = (Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "omarchy/spotify-covers").absolute()
+PROGRESS_STYLES = ("standard", "luke", "anakin", "mace", "red")
 COVER_FILES = re.compile(r"[0-9a-f]{40}\.(jpg|png)")
 SESSION_LOCK = STATE_DIR / "session.lock"
 BASE_SCOPES = {
@@ -418,6 +419,8 @@ def player_state():
                "title": name, "local": local, "restricted": bool(device.get("is_restricted")),
                "hasVolume": bool(device.get("supports_volume", type(device.get("volume_percent")) is int)), "volume": number(device.get("volume_percent"), 100)},
     "current": current, "album": clean((item.get("album") or {}).get("name")),
+    "albumArtist": ", ".join(clean(artist.get("name")) for artist in ((item.get("album") or {}).get("artists") or [])[:4]
+                              if isinstance(artist, dict)),
     "playing": bool(data.get("is_playing")), "duration": number(item.get("duration_ms"), 24 * 3600000),
     "position": number(data.get("progress_ms"), 24 * 3600000),
     "disallows": {key: bool(restrictions.get(key)) for key in ("seeking", "skipping_next", "skipping_prev", "pausing", "resuming")},
@@ -572,14 +575,16 @@ def load_preferences():
     saved = {}
   if not isinstance(saved, dict):
     saved = {}
+  style = saved.get("progressStyle")
   return {"lyricsVisible": saved.get("lyricsVisible") is not False,
-          "autoLyrics": saved.get("autoLyrics") is True}
+          "autoLyrics": saved.get("autoLyrics") is True,
+          "progressStyle": style if style in PROGRESS_STYLES else "standard"}
 
 
-def set_preferences(visible, auto):
-  if visible not in ("true", "false") or auto not in ("true", "false"):
+def set_preferences(visible, auto, style="standard"):
+  if visible not in ("true", "false") or auto not in ("true", "false") or style not in PROGRESS_STYLES:
     raise PanelError("request_failed")
-  data = {"lyricsVisible": visible == "true", "autoLyrics": auto == "true"}
+  data = {"lyricsVisible": visible == "true", "autoLyrics": auto == "true", "progressStyle": style}
   write_state(PREFERENCES, data)
   return {"preferences": data}
 

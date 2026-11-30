@@ -14,7 +14,55 @@ ColumnLayout {
   readonly property var ui: controller
   readonly property bool showRows: visible && ui.connected && (ui.expanded || ui.tab === "search")
 
-  spacing: Style.space(8)
+  property int highlighted: -1
+  property var contextItem: null
+
+  function openActions(item, anchor) {
+    contextItem = item
+    const point = anchor.mapToItem(view, 0, anchor.height + Style.space(3))
+    actions.y = point.y
+    actions.open()
+  }
+  readonly property bool searching: showRows && ui.tab === "search" && !ui.detail
+
+  spacing: Style.space(10)
+
+  function focusSearch() {
+    Qt.callLater(function() {
+      if (view.searching) query.forceActiveFocus()
+    })
+  }
+
+  function moveResult(step) {
+    if (!list.count || ui.apiBusy) return false
+    highlighted = highlighted < 0 ? (step > 0 ? 0 : list.count - 1)
+      : Math.max(0, Math.min(list.count - 1, highlighted + step))
+    list.positionViewAtIndex(highlighted, ListView.Contain)
+    return true
+  }
+
+  function activate(item, enqueue) {
+    if (!item || ui.apiBusy) return
+    if (enqueue) {
+      if (["track", "episode"].includes(item.kind) && item.playable)
+        ui.api("enqueue", item.kind, item.id)
+    } else if (ui.tab === "picker" && ui.pendingPlaylistItem) {
+      const pending = ui.pendingPlaylistItem
+      ui.api("playlist_add", item.id, pending.kind, pending.id)
+    } else if (ui.tab === "devices") {
+      if (!item.active && !item.restricted) ui.api("transfer", item.id)
+    } else if (ui.tab !== "queue" && !ui.playlistEdit) {
+      if (["album", "artist", "playlist", "show"].includes(item.kind)) ui.browseItem(item)
+      else if (item.playable) ui.playFromCatalog(item, true)
+    }
+  }
+
+  onVisibleChanged: if (!visible) actions.close()
+
+  onSearchingChanged: {
+    highlighted = -1
+    if (searching) focusSearch()
+  }
 
   component Caption: Text {
     textFormat: Text.PlainText
@@ -23,18 +71,19 @@ ColumnLayout {
     font.family: view.ui.bar?.fontFamily ?? Style.font.family
     font.pixelSize: Style.font.caption
   }
-  component Action: Ui.Button {
-    focusable: true
+  component Action: SpotifyControl {
+    ink: view.ui.foreground
+    highlightColor: view.ui.accent
   }
   component Entry: Controls.TextField {
     color: view.ui.foreground
     placeholderTextColor: Qt.alpha(view.ui.foreground, 0.65)
     font.family: view.ui.bar?.fontFamily ?? Style.font.family
     font.pixelSize: Style.font.body
-    implicitHeight: Style.space(36)
+    implicitHeight: Style.space(40)
     background: Rectangle {
-      radius: Style.space(6)
-      color: Qt.alpha(view.ui.foreground, 0.07)
+      radius: Style.space(8)
+      color: Qt.alpha(view.ui.foreground, 0.065)
       border.color: parent.activeFocus ? view.ui.accent : Qt.alpha(view.ui.foreground, 0.2)
     }
   }
@@ -93,21 +142,39 @@ ColumnLayout {
   }
 
   RowLayout {
-    visible: view.showRows && view.ui.tab === "search" && !view.ui.detail
+    visible: view.searching
     Layout.fillWidth: true
+    spacing: Style.space(6)
     Entry {
       id: query
       Layout.fillWidth: true
       placeholderText: view.ui.tr("query")
+      Accessible.name: view.ui.tr("query")
       maximumLength: 160
+      onTextChanged: view.highlighted = -1
       onAccepted: if (text.trim()) view.ui.runSearch(text.trim())
+
+      Keys.onPressed: event => {
+        if ((event.key === Qt.Key_Down || event.key === Qt.Key_Up) && text.trim() === view.ui.searchQuery) {
+          event.accepted = view.moveResult(event.key === Qt.Key_Down ? 1 : -1)
+        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && view.highlighted >= 0) {
+          view.activate(view.ui.catalogRows[view.highlighted], (event.modifiers & Qt.ShiftModifier) !== 0)
+          event.accepted = true
+        }
+      }
     }
     Action {
-      text: view.ui.tr("search")
-      selected: true
-      accent: view.ui.accent
+      tone: "soft"
+      iconText: "󰍉"
+      tooltipText: view.ui.tr("search")
+      Layout.preferredWidth: Style.space(42)
+      Layout.preferredHeight: Style.space(40)
       enabled: !!query.text.trim() && !view.ui.apiBusy
-      onClicked: view.ui.runSearch(query.text.trim())
+      onClicked: {
+        view.highlighted = -1
+        view.ui.runSearch(query.text.trim())
+        view.focusSearch()
+      }
     }
   }
 
@@ -127,10 +194,15 @@ ColumnLayout {
         id: filter
         required property var modelData
         text: view.ui.tr(modelData[1])
+        tone: "chip"
         selected: (view.ui.tab === "library" ? view.ui.libraryKind : view.ui.searchKind) === modelData[0]
         enabled: !view.ui.apiBusy
         horizontalPadding: Style.space(7)
-        onClicked: view.ui.setFilter(modelData[0], query.text.trim())
+        onClicked: {
+          view.highlighted = -1
+          view.ui.setFilter(modelData[0], query.text.trim())
+          if (view.searching) view.focusSearch()
+        }
       }
     }
   }
@@ -140,12 +212,11 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: Style.space(6)
     Action {
-      visible: !!view.ui.detail || view.ui.tab === "picker"
-      text: view.ui.tr("back")
+      iconText: "󰁍"
+      tooltipText: view.ui.tr("back")
       enabled: !view.ui.apiBusy
       onClicked: {
-        if (view.ui.tab === "picker") view.ui.selectTab(view.ui.pickerReturn)
-        else view.ui.goBack()
+        view.ui.backInPanel()
       }
     }
     Caption {
@@ -169,7 +240,8 @@ ColumnLayout {
     }
     Action {
       visible: !view.ui.detail && view.ui.tab !== "picker"
-      text: view.ui.tr("refresh")
+      iconText: "󰑐"
+      tooltipText: view.ui.tr("refresh")
       enabled: !view.ui.apiBusy
       onClicked: view.ui.loadView()
     }
@@ -263,17 +335,6 @@ ColumnLayout {
     }
   }
 
-  Caption {
-    Layout.fillWidth: true
-    visible: text !== ""
-    wrapMode: Text.Wrap
-    text: {
-      if (view.ui.apiBusy) return view.ui.tr(view.ui.apiAction === "connect" || view.ui.apiAction === "reconnect"
-        ? "finish_browser" : "loading")
-      if (view.ui.catalogStatus) return view.ui.tr(view.ui.catalogStatus)
-      return view.ui.notice ? view.ui.tr(view.ui.notice) : ""
-    }
-  }
 
   ListView {
     id: list
@@ -283,13 +344,16 @@ ColumnLayout {
     visible: view.showRows && count > 0
     clip: true
     cacheBuffer: 0
-    spacing: Style.space(4)
+    spacing: Style.space(3)
+    currentIndex: view.highlighted
     model: view.ui.catalogRows
+    onCountChanged: if (view.highlighted >= count) view.highlighted = -1
     Controls.ScrollBar.vertical: Controls.ScrollBar {}
 
     delegate: Rectangle {
       id: result
       required property var modelData
+      required property int index
       readonly property var item: modelData
       readonly property bool device: view.ui.tab === "devices"
       readonly property bool queued: view.ui.tab === "queue"
@@ -299,27 +363,64 @@ ColumnLayout {
       readonly property bool browsable: ["playlist", "album", "artist", "show"].includes(item.kind)
       readonly property bool playable: ["playlist", "album", "track", "episode"].includes(item.kind) && item.playable
       readonly property bool canQueue: ["track", "episode"].includes(item.kind) && item.playable
+      readonly property bool primary: (normal && (playable || browsable)) || (picker && !!view.ui.pendingPlaylistItem)
+        || (device && !item.active && !item.restricted)
       width: list.width - Style.space(8)
       height: Style.space(48)
       radius: Style.space(5)
-      color: Qt.alpha(view.ui.foreground, 0.07)
+      color: view.highlighted === index ? Qt.alpha(view.ui.accent, 0.16)
+        : rowHover.hovered ? Qt.alpha(view.ui.foreground, 0.10) : Qt.alpha(view.ui.foreground, 0.032)
+
+      HoverHandler { id: rowHover }
 
       RowLayout {
         anchors.fill: parent
         anchors.margins: Style.space(5)
         spacing: Style.space(5)
-        SpotifyCover {
-          controller: view.ui
-          visible: !result.device
-          url: result.item.image ?? ""
-          ink: view.ui.foreground
-        }
-        ColumnLayout {
+        Item {
           Layout.fillWidth: true
-          spacing: Style.space(2)
-          Caption { Layout.fillWidth: true; text: result.item.title; font.bold: true; font.pixelSize: Style.font.body }
-          Caption { Layout.fillWidth: true; text: result.item.subtitle; visible: text !== ""; opacity: 0.7 }
+          Layout.fillHeight: true
+          Accessible.role: result.primary ? Accessible.Button : Accessible.StaticText
+          Accessible.name: result.item.title
+          Accessible.onPressAction: if (result.primary) view.activate(result.item, false)
+
+          HoverHandler {
+            enabled: result.primary
+            cursorShape: Qt.PointingHandCursor
+          }
+          TapHandler {
+            enabled: result.primary
+            onTapped: view.activate(result.item, false)
+          }
+
+          RowLayout {
+            anchors.fill: parent
+            spacing: Style.space(9)
+            SpotifyCover {
+              controller: view.ui
+              visible: !result.device
+              url: result.item.image ?? ""
+              ink: view.ui.foreground
+            }
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(2)
+              Caption {
+                Layout.fillWidth: true
+                text: result.item.title
+                font.bold: true
+                font.pixelSize: Style.font.body
+              }
+              Caption {
+                Layout.fillWidth: true
+                text: result.item.subtitle
+                visible: text !== ""
+                opacity: 0.68
+              }
+            }
+          }
         }
+
         Action {
           visible: result.device
           text: view.ui.tr(result.item.active ? "active" : "select_device")
@@ -327,39 +428,34 @@ ColumnLayout {
           onClicked: view.ui.api("transfer", result.item.id)
         }
         Action {
-          visible: result.browsable && result.normal
-          text: view.ui.tr("browse")
-          enabled: !view.ui.apiBusy
-          onClicked: view.ui.browseItem(result.item)
-        }
-        Action {
           visible: result.playable && result.normal
-          text: view.ui.tr(result.item.resume ? "resume" : "play")
+          iconText: "󰐊"
+          tooltipText: view.ui.tr(result.item.resume ? "resume" : "play")
           enabled: !view.ui.apiBusy
           onClicked: view.ui.playFromCatalog(result.item, true)
         }
         Action {
+          visible: result.normal && result.browsable && !result.playable
+          iconText: "󰅂"
+          tooltipText: view.ui.tr("browse")
+          enabled: !view.ui.apiBusy
+          onClicked: view.ui.browseItem(result.item)
+        }
+        Action {
           visible: result.canQueue && result.normal
-          text: "+"
-          Accessible.name: view.ui.tr("add_to_queue")
+          iconText: "󰝖"
+          tooltipText: view.ui.tr("add_to_queue")
           enabled: !view.ui.apiBusy
           onClicked: view.ui.api("enqueue", result.item.kind, result.item.id)
         }
         Action {
-          visible: ["playlist", "episode"].includes(result.item.kind) && view.ui.expanded && !result.picker && !result.editing
-          iconText: view.ui.isPinned(result.item.kind, result.item.id) ? "󰐃" : "󰤱"
-          tooltipText: view.ui.tr(view.ui.isPinned(result.item.kind, result.item.id) ? "unpin" : "pin")
-          Accessible.name: view.ui.tr(view.ui.isPinned(result.item.kind, result.item.id) ? "unpin" : "pin")
+          id: moreButton
+          visible: result.normal && !!result.item.url
+          iconText: "󰇙"
+          tooltipText: actions.opened ? "" : view.ui.tr("track_actions")
+          Accessible.name: view.ui.tr("track_actions")
           enabled: !view.ui.apiBusy
-          onClicked: view.ui.api("pin", result.item.kind, result.item.id, result.item.title, result.item.image)
-        }
-        Action {
-          visible: result.normal && result.canQueue
-          iconText: "󰲹"
-          tooltipText: view.ui.tr("add_to_playlist")
-          Accessible.name: view.ui.tr("add_to_playlist")
-          enabled: !view.ui.apiBusy
-          onClicked: view.ui.choosePlaylist(result.item)
+          onClicked: view.openActions(result.item, moreButton)
         }
         Action {
           visible: result.picker && !!view.ui.pendingPlaylistItem
@@ -395,7 +491,7 @@ ColumnLayout {
           onClicked: view.ui.pendingRemove = result.item
         }
         Action {
-          visible: !!result.item.url && !result.picker
+          visible: !!result.item.url && (result.queued || result.editing)
           text: "󰏌"
           Accessible.name: view.ui.tr("open_in_spotify")
           onClicked: view.ui.openItem(result.item)
@@ -404,8 +500,75 @@ ColumnLayout {
     }
   }
 
+  Controls.Popup {
+    id: actions
+    parent: view
+    modal: false
+    focus: true
+    x: Math.max(0, view.width - width - Style.space(6))
+    width: Style.space(178)
+    padding: Style.space(5)
+    margins: Style.space(7)
+    closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+    readonly property var item: view.contextItem
+    readonly property bool pinnable: ["playlist", "episode"].includes(item?.kind) && view.ui.expanded
+    background: Rectangle {
+      radius: Style.space(8)
+      color: Qt.tint(view.ui.surface, Qt.alpha(view.ui.foreground, 0.09))
+      border.color: Qt.alpha(view.ui.foreground, 0.25)
+    }
+    contentItem: ColumnLayout {
+      spacing: Style.space(2)
+      Action {
+        visible: ["album", "playlist"].includes(actions.item?.kind)
+        Layout.fillWidth: true
+        leftAlign: true
+        text: view.ui.tr("browse")
+        onClicked: { actions.close(); view.ui.browseItem(actions.item) }
+      }
+      Action {
+        visible: ["track", "episode"].includes(actions.item?.kind) && !!actions.item?.playable
+        Layout.fillWidth: true
+        leftAlign: true
+        text: view.ui.tr("add_to_playlist")
+        onClicked: { actions.close(); view.ui.choosePlaylist(actions.item) }
+      }
+      Action {
+        visible: actions.pinnable
+        Layout.fillWidth: true
+        leftAlign: true
+        text: view.ui.tr(view.ui.isPinned(actions.item?.kind, actions.item?.id) ? "unpin" : "pin")
+        onClicked: {
+          const item = actions.item
+          actions.close()
+          view.ui.api("pin", item.kind, item.id, item.title, item.image)
+        }
+      }
+      Action {
+        Layout.fillWidth: true
+        leftAlign: true
+        text: view.ui.tr("open_in_spotify")
+        onClicked: { actions.close(); view.ui.openItem(actions.item) }
+      }
+    }
+  }
+
+  Caption {
+    Layout.fillWidth: true
+    visible: text !== "" && (!view.ui.apiBusy || list.count === 0)
+    wrapMode: Text.Wrap
+    text: {
+      if (view.ui.apiBusy) return view.ui.tr(view.ui.apiAction === "connect" || view.ui.apiAction === "reconnect"
+        ? "finish_browser" : "loading")
+      if (view.ui.catalogStatus) return view.ui.tr(view.ui.catalogStatus)
+      return view.ui.notice ? view.ui.tr(view.ui.notice) : ""
+    }
+  }
+
+
   RowLayout {
-    visible: view.showRows && (view.ui.nextOffset > 0 || view.ui.tab === "search")
+    visible: view.showRows && (view.ui.nextOffset > 0 || view.searching)
+    spacing: Style.space(4)
     Layout.fillWidth: true
     Action {
       visible: view.ui.nextOffset > 0
@@ -414,9 +577,15 @@ ColumnLayout {
       onClicked: view.ui.loadMore()
     }
     Item { Layout.fillWidth: true }
+    Caption {
+      visible: view.searching && list.count > 0
+      opacity: 0.58
+      text: view.ui.tr("search_keys")
+    }
     Action {
-      visible: view.ui.tab === "search"
-      text: view.ui.tr("disconnect")
+      visible: view.searching
+      iconText: "󰍃"
+      tooltipText: view.ui.tr("disconnect")
       enabled: !view.ui.apiBusy
       onClicked: view.ui.api("disconnect")
     }

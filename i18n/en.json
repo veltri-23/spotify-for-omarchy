@@ -7,7 +7,7 @@
   "pause": "Pause",
   "next": "Next track",
   "now": "Now playing",
-  "playing": "Playing on Spotify",
+  "playing": "Playing",
   "volume": "Spotify volume",
   "percent": "%1%",
   "lyrics": "Lyrics",
@@ -102,5 +102,17 @@
   "favorites": "Favorites",
   "hide_lyrics": "Hide",
   "show_lyrics": "Show",
-  "native_required": "Install the Spotify desktop app for local playback."
+  "native_required": "Install the Spotify desktop app for local playback.",
+  "devices": "Devices",
+  "track_actions": "More actions",
+  "search_keys": "↑ ↓ Select · Enter Open · Shift+Enter Queue",
+  "paused": "Paused",
+  "progress_style": "Progress bar style",
+  "progress_style_hint": "Choose how the progress bar looks.",
+  "style_standard": "Standard",
+  "style_luke": "Luke · Green",
+  "style_anakin": "Anakin · Blue",
+  "style_mace": "Mace · Purple",
+  "style_red": "Crimson · Red",
+  "selected_style": "Selected"
 }

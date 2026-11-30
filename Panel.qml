@@ -99,6 +99,13 @@ Ui.Panel {
     : !!player?.volumeSupported
   readonly property real volumeValue: usingConnect ? (remoteDevice?.volume ?? 0) / 100 : player?.volume ?? 0
   property string tab: "now"
+  property string progressStyle: "standard"
+  readonly property bool themedTrack: {
+    const albumArtist = usingConnect ? connectState?.albumArtist ?? "" : player?.trackAlbumArtist ?? ""
+    const credits = artist + ", " + albumArtist
+    return /(?:^|[^a-z])snoop (?:doggy )?dogg(?:$|[^a-z])/i.test(artist)
+      || (/^2001(?:$|\s*[([])/i.test(album.trim()) && /(?:^|[^a-z])dr\.?\s*dre(?:$|[^a-z])/i.test(credits))
+  }
   property var coverFiles: ({})
   property var coverMisses: ({})
   property var pendingCovers: []
@@ -225,7 +232,12 @@ Ui.Panel {
   function savePreferences() {
     if (preferencesProcess.running || !preferencesDirty) return
     preferencesDirty = false
-    invoke(preferencesProcess, ["preferences", String(lyricsVisible), String(autoLyrics)])
+    invoke(preferencesProcess, ["preferences", String(lyricsVisible), String(autoLyrics), progressStyle])
+  }
+
+  function chooseProgressStyle(style) {
+    progressStyle = style
+    updatePreferences()
   }
 
   function toggleLyrics() {
@@ -258,6 +270,7 @@ Ui.Panel {
     if (result.preferences && !preferencesProcess.running && !preferencesDirty) {
       lyricsVisible = result.preferences.lyricsVisible
       autoLyrics = result.preferences.autoLyrics
+      progressStyle = result.preferences.progressStyle ?? "standard"
     }
     if (!opened) return
     Qt.callLater(currentSaved)
@@ -389,11 +402,20 @@ Ui.Panel {
       requestCover(artUrl)
       if (autoLyrics && lyricsVisible && !hasLyrics && !lyricsStatus) fetchLyrics()
       if (expanded) refreshConnect()
+    } else if (name === "styles") {
+      return
     } else if (accountKnown) {
       loadView()
     } else {
       refreshAccount()
     }
+  }
+
+  function backInPanel() {
+    if (apiBusy) return
+    if (tab === "picker") selectTab(pickerReturn)
+    else if (detail) goBack()
+    else if (tab === "queue" || tab === "devices" || tab === "styles") selectTab("now")
   }
 
   function loadView(offset = 0) {
@@ -736,8 +758,9 @@ Ui.Panel {
     font.pixelSize: Style.font.body
   }
 
-  component Action: Ui.Button {
-    focusable: true
+  component Action: SpotifyControl {
+    ink: root.foreground
+    highlightColor: root.accent
   }
 
   // Quickshell interpolates MPRIS time locally. Read it only while visible.
@@ -765,7 +788,7 @@ Ui.Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(460))
+    contentWidth: panel.fittedContentWidth(Style.space(492))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: Item {
@@ -773,15 +796,30 @@ Ui.Panel {
       anchors.fill: parent
       implicitHeight: column.implicitHeight
       focus: true
-      Keys.onEscapePressed: root.close()
+      Keys.onEscapePressed: {
+        if (root.tab === "picker" || root.tab === "queue" || root.tab === "devices" || root.tab === "styles" || root.detail)
+          root.backInPanel()
+        else root.close()
+      }
       Keys.onReturnPressed: {
         if (root.tab === "now") root.togglePlayback()
       }
       Keys.onPressed: event => {
+        if (event.modifiers === Qt.ControlModifier && event.key === Qt.Key_F) {
+          root.selectTab("search")
+          catalog.focusSearch()
+          event.accepted = true
+          return
+        }
+        if (event.modifiers === (Qt.ControlModifier | Qt.ShiftModifier) && event.key === Qt.Key_S) {
+          root.selectTab("styles")
+          event.accepted = true
+          return
+        }
         if (event.modifiers !== Qt.AltModifier) return
         switch (event.key) {
-        case Qt.Key_Up: root.changeVolume((root.player?.volume ?? 0) + 0.05); break
-        case Qt.Key_Down: root.changeVolume((root.player?.volume ?? 0) - 0.05); break
+        case Qt.Key_Up: root.changeVolume(root.volumeValue + 0.05); break
+        case Qt.Key_Down: root.changeVolume(root.volumeValue - 0.05); break
         default: return
         }
         content.forceActiveFocus()
@@ -809,25 +847,45 @@ Ui.Panel {
             Layout.fillWidth: true
           }
           Action {
-            text: strings.t("now")
-            accent: root.accent
-            selected: root.tab === "now"
+            visible: root.tab === "now" && !root.showPosition
+            iconText: "󰏘"
+            tooltipText: strings.t("progress_style")
             enabled: !root.apiBusy
-            onClicked: root.selectTab("now")
+            onClicked: root.selectTab("styles")
           }
-          Action {
-            text: strings.t("library")
-            accent: root.accent
-            selected: root.tab === "library"
-            enabled: !root.apiBusy
-            onClicked: root.selectTab("library")
-          }
-          Action {
-            text: strings.t("search")
-            accent: root.accent
-            selected: root.tab === "search"
-            enabled: !root.apiBusy
-            onClicked: root.selectTab("search")
+          Rectangle {
+            radius: Style.space(9)
+            implicitWidth: nav.implicitWidth + Style.space(6)
+            implicitHeight: nav.implicitHeight + Style.space(6)
+            color: Qt.alpha(root.foreground, 0.055)
+
+            RowLayout {
+              id: nav
+              anchors.centerIn: parent
+              spacing: Style.space(2)
+
+              Action {
+                text: strings.t("now")
+                selected: ["now", "queue", "devices", "styles"].includes(root.tab)
+                enabled: !root.apiBusy
+                onClicked: root.selectTab("now")
+              }
+              Action {
+                text: strings.t("library")
+                selected: root.tab === "library"
+                enabled: !root.apiBusy
+                onClicked: root.selectTab("library")
+              }
+              Action {
+                text: strings.t("search")
+                selected: root.tab === "search"
+                enabled: !root.apiBusy
+                onClicked: {
+                  root.selectTab("search")
+                  catalog.focusSearch()
+                }
+              }
+            }
           }
         }
 
@@ -836,65 +894,76 @@ Ui.Panel {
           Layout.fillWidth: true
           spacing: Style.space(14)
 
-          RowLayout {
+          Rectangle {
             Layout.fillWidth: true
-            spacing: Style.space(16)
+            Layout.preferredHeight: Style.space(132)
+            radius: Style.space(12)
+            color: Qt.alpha(root.foreground, 0.055)
+            border.color: Qt.alpha(root.foreground, 0.07)
+            border.width: 1
 
-            Rectangle {
-              Layout.preferredWidth: Style.space(102)
-              Layout.preferredHeight: width
-              color: Qt.alpha(root.foreground, 0.09)
+            RowLayout {
+              anchors.fill: parent
+              anchors.margins: Style.space(12)
+              spacing: Style.space(15)
+              Rectangle {
+                Layout.preferredWidth: Style.space(108)
+                Layout.preferredHeight: Style.space(108)
+                color: Qt.alpha(root.foreground, 0.09)
 
-              Copy {
-                anchors.centerIn: parent
-                visible: cover.status !== Image.Ready
-                text: "󰝚"
-                color: Qt.alpha(root.foreground, 0.5)
-                font.pixelSize: Style.font.displayLarge
+                Copy {
+                  anchors.centerIn: parent
+                  visible: cover.status !== Image.Ready
+                  text: "󰝚"
+                  color: Qt.alpha(root.foreground, 0.5)
+                  font.pixelSize: Style.font.displayLarge
+                }
+                Image {
+                  id: cover
+                  anchors.fill: parent
+                  source: root.coverPath(root.artUrl)
+                  sourceSize.width: Style.space(204)
+                  sourceSize.height: Style.space(204)
+                  fillMode: Image.PreserveAspectFit
+                  asynchronous: true
+                }
               }
-              Image {
-                id: cover
-                anchors.fill: parent
-                source: root.coverPath(root.artUrl)
-                sourceSize.width: Style.space(204)
-                sourceSize.height: Style.space(204)
-                fillMode: Image.PreserveAspectFit
-                asynchronous: true
-              }
-            }
 
-            ColumnLayout {
-              Layout.fillWidth: true
-              spacing: Style.space(5)
+              ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Style.space(5)
 
-              Copy {
-                Layout.fillWidth: true
-                text: root.usingConnect && root.remoteDevice?.title
-                  ? strings.t(root.playing ? "playing_on_device" : "on_device").arg(root.remoteDevice.title)
-                  : strings.t(root.playing ? "playing" : "now")
-                color: root.accent
-                font.pixelSize: Style.font.caption
-                font.bold: true
-              }
-              Copy {
-                Layout.fillWidth: true
-                text: root.hasPlayer ? root.title || strings.t("idle") : strings.t(root.nativeApp ? "closed" : "native_required")
-                wrapMode: Text.Wrap
-                maximumLineCount: 2
-                font.pixelSize: Style.font.title
-                font.bold: true
-              }
-              Copy {
-                Layout.fillWidth: true
-                visible: text !== ""
-                text: root.artist
-              }
-              Copy {
-                Layout.fillWidth: true
-                visible: text !== ""
-                text: root.album
-                opacity: 0.68
-                font.pixelSize: Style.font.caption
+                Copy {
+                  Layout.fillWidth: true
+                  text: root.usingConnect && root.remoteDevice?.title
+                    ? strings.t(root.playing ? "playing_on_device" : "on_device").arg(root.remoteDevice.title)
+                    : root.hasPlayer ? strings.t(root.playing ? "playing" : "paused") : ""
+                  visible: text !== ""
+                  color: root.playing ? root.accent : Qt.alpha(root.foreground, 0.74)
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                }
+                Copy {
+                  Layout.fillWidth: true
+                  text: root.hasPlayer ? root.title || strings.t("idle") : strings.t(root.nativeApp ? "closed" : "native_required")
+                  wrapMode: Text.Wrap
+                  maximumLineCount: 2
+                  font.pixelSize: Style.space(20)
+                  font.bold: true
+                }
+                Copy {
+                  Layout.fillWidth: true
+                  visible: text !== ""
+                  text: root.artist
+                  opacity: 0.88
+                }
+                Copy {
+                  Layout.fillWidth: true
+                  visible: text !== ""
+                  text: root.album
+                  opacity: 0.66
+                  font.pixelSize: Style.font.caption
+                }
               }
             }
           }
@@ -910,7 +979,7 @@ Ui.Panel {
               text: root.timeLabel(seekSlider.liveValue)
               font.pixelSize: Style.font.caption
             }
-            Ui.PanelSlider {
+            SpotifySeekRail {
               id: seekSlider
               property string dragTrack: ""
 
@@ -920,6 +989,9 @@ Ui.Panel {
               value: root.position
               maximum: root.duration
               step: 5
+              preset: root.progressStyle
+              easterEgg: root.themedTrack
+              playing: root.playing
               enabled: root.canSeek
               activeFocusOnTab: enabled
               Accessible.name: strings.t("seek")
@@ -936,6 +1008,13 @@ Ui.Panel {
               text: strings.t("remaining").arg(root.timeLabel(root.duration - seekSlider.liveValue))
               font.pixelSize: Style.font.caption
             }
+            Action {
+              iconText: "󰏘"
+              tooltipText: strings.t("progress_style")
+              horizontalPadding: Style.space(5)
+              enabled: !root.apiBusy
+              onClicked: root.selectTab("styles")
+            }
           }
 
           RowLayout {
@@ -945,6 +1024,14 @@ Ui.Panel {
             LayoutMirroring.enabled: false
             LayoutMirroring.childrenInherit: true
 
+            Action {
+              visible: root.playerSettingsKnown && !root.episode
+              iconText: "󰒝"
+              tooltipText: strings.t("shuffle")
+              selected: root.shuffle
+              enabled: !root.apiBusy
+              onClicked: root.setPlayerSetting("shuffle", root.shuffle ? "false" : "true")
+            }
             Action {
               visible: root.episode && root.canSeek
               text: strings.t("rewind_15")
@@ -957,10 +1044,12 @@ Ui.Panel {
               onClicked: root.skip("previous")
             }
             Action {
+              tone: "primary"
+              Layout.preferredWidth: Style.space(44)
+              Layout.preferredHeight: Style.space(44)
+              iconSize: Style.space(22)
               iconText: root.playing ? "󰏤" : "󰐊"
-              text: strings.t(root.playing ? "pause" : "play")
-              accent: root.accent
-              selected: true
+              tooltipText: strings.t(root.playing ? "pause" : "play")
               enabled: root.canToggle && (!root.usingConnect || !root.apiBusy)
               onClicked: root.togglePlayback()
             }
@@ -975,18 +1064,32 @@ Ui.Panel {
               text: strings.t("forward_15")
               onClicked: root.seekTo(root.position + 15)
             }
+            Action {
+              visible: root.playerSettingsKnown && !root.episode
+              iconText: root.repeatMode === "track" ? "󰑘" : "󰑖"
+              tooltipText: strings.t("repeat_" + root.repeatMode)
+              selected: root.repeatMode !== "off"
+              enabled: !root.apiBusy
+              onClicked: root.setPlayerSetting("repeat", root.repeatMode === "off" ? "context"
+                : root.repeatMode === "context" ? "track" : "off")
+            }
           }
 
           RowLayout {
             Layout.fillWidth: true
             spacing: Style.space(5)
             Action {
+              tone: "soft"
+              iconText: "󰝖"
               text: strings.t("up_next")
               enabled: !root.apiBusy
               onClicked: root.selectTab("queue")
             }
             Action {
-              text: strings.t("play_on")
+              tone: "soft"
+              iconText: "󰓃"
+              text: strings.t("devices")
+              tooltipText: strings.t("play_on")
               enabled: !root.apiBusy
               onClicked: root.selectTab("devices")
             }
@@ -1003,28 +1106,11 @@ Ui.Panel {
             }
             Action {
               visible: !!root.currentTrack && root.connected
-              iconText: "󰐕"
+              iconText: "󰲹"
               tooltipText: strings.t("add_to_playlist")
               Accessible.name: strings.t("add_to_playlist")
               enabled: !root.apiBusy
               onClicked: root.choosePlaylist(root.currentTrack)
-            }
-            Action {
-              visible: root.playerSettingsKnown && !root.episode
-              iconText: "󰒝"
-              Accessible.name: strings.t("shuffle")
-              selected: root.shuffle
-              enabled: !root.apiBusy
-              onClicked: root.setPlayerSetting("shuffle", root.shuffle ? "false" : "true")
-            }
-            Action {
-              visible: root.playerSettingsKnown && !root.episode
-              iconText: root.repeatMode === "track" ? "󰑘" : "󰑖"
-              Accessible.name: strings.t("repeat_" + root.repeatMode)
-              selected: root.repeatMode !== "off"
-              enabled: !root.apiBusy
-              onClicked: root.setPlayerSetting("repeat", root.repeatMode === "off" ? "context"
-                : root.repeatMode === "context" ? "track" : "off")
             }
           }
 
@@ -1043,6 +1129,8 @@ Ui.Panel {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredWidth: 1
+                tone: "soft"
+                leftAlign: true
                 iconText: modelData.kind === "episode" ? "󰦔" : "󰐊"
                 text: modelData.title
                 horizontalPadding: Style.space(5)
@@ -1056,7 +1144,9 @@ Ui.Panel {
           ColumnLayout {
             visible: !!root.title && !!root.artist && !root.episode && !root.usingConnect
             Layout.fillWidth: true
-            spacing: Style.space(8)
+            spacing: Style.space(6)
+
+            Ui.PanelSeparator { Layout.fillWidth: true }
 
             RowLayout {
               Layout.fillWidth: true
@@ -1066,7 +1156,7 @@ Ui.Panel {
                 font.bold: true
               }
               Action {
-                visible: root.lyricsVisible && !root.hasLyrics
+                visible: root.lyricsVisible && !root.hasLyrics && !lyricsProcess.running
                 text: strings.t("load_lyrics")
                 enabled: !lyricsProcess.running
                 onClicked: root.loadLyrics()
@@ -1090,7 +1180,7 @@ Ui.Panel {
               visible: root.lyricsVisible && root.hasLyrics
               Layout.fillWidth: true
               Layout.preferredHeight: Math.max(Style.space(76),
-                Math.min(Style.space(226), panel.availableCardHeight - Style.space((root.showPosition ? 462 : 420) + (root.favorites.length ? 38 : 0))))
+                Math.min(Style.space(218), panel.availableCardHeight - Style.space((root.showPosition ? 494 : 451) + (root.favorites.length ? 40 : 0))))
               model: root.lyricLines
               timed: root.followTime
               elapsed: root.position * 1000
@@ -1161,8 +1251,18 @@ Ui.Panel {
           }
         }
 
+        ProgressStylePicker {
+          visible: root.tab === "styles"
+          Layout.fillWidth: true
+          controller: root
+          currentPreset: root.progressStyle
+          onPicked: style => root.chooseProgressStyle(style)
+          onBackRequested: root.selectTab("now")
+        }
+
         CatalogView {
-          visible: root.tab !== "now"
+          id: catalog
+          visible: root.tab !== "now" && root.tab !== "styles"
           Layout.fillWidth: true
           controller: root
           heightBudget: panel.availableCardHeight
