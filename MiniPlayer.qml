@@ -80,15 +80,27 @@ Ui.PopupCard {
           font.pixelSize: Style.font.title
           font.bold: true
         }
-        Text {
+        RowLayout {
           Layout.fillWidth: true
-          visible: text !== ""
-          text: mini.ui.artist
-          textFormat: Text.PlainText
-          elide: Text.ElideRight
-          color: Qt.alpha(mini.ui.foreground, 0.75)
-          font.family: mini.family
-          font.pixelSize: Style.font.body
+          spacing: Style.space(5)
+          visible: mini.ui.artist !== ""
+
+          ExplicitBadge {
+            visible: mini.ui.currentExplicit
+            ink: mini.ui.foreground
+            paper: mini.ui.cardColor
+            label: mini.ui.tr("explicit")
+            size: Style.space(14)
+          }
+          Text {
+            Layout.fillWidth: true
+            text: mini.ui.artist
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Qt.alpha(mini.ui.foreground, 0.75)
+            font.family: mini.family
+            font.pixelSize: Style.font.body
+          }
         }
       }
     }

@@ -66,6 +66,9 @@ Ui.Panel {
   readonly property color onAccent: artPalette.onAccent
   readonly property color cardColor: Commons.Color.popups.background
   readonly property bool lightTheme: artPalette.luminance(cardColor) > 0.4
+  // MPRIS has no explicit flag; the Web API's view of the same song does.
+  readonly property bool currentExplicit: usingConnect ? !!remoteItem?.explicit
+    : !!connectState?.current?.explicit && connectState.current.title === title
   readonly property real coverSize: Math.round(Math.max(Style.space(140),
     Math.min(Style.space(264), panel.availableCardHeight - Style.space(620))))
   ArtPalette {
@@ -262,6 +265,8 @@ Ui.Panel {
   }
   onArtUrlChanged: if (tab === "now") requestCover(artUrl)
   onTrackKeyChanged: {
+    // Read the new song's details, such as its explicit flag, once Spotify has them.
+    if ((opened || miniOpen) && expanded) settleTimer.restart()
     savedKnown = false
     savedTrack = false
     Qt.callLater(currentSaved)
@@ -1171,13 +1176,26 @@ Ui.Panel {
                 font.pixelSize: Style.space(24)
                 font.bold: true
               }
-              Copy {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                visible: text !== ""
-                text: root.artist
-                opacity: 0.88
-                font.pixelSize: Style.font.title
+              RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.maximumWidth: parent.width
+                spacing: Style.space(7)
+                visible: root.artist !== ""
+
+                ExplicitBadge {
+                  visible: root.currentExplicit
+                  ink: root.foreground
+                  paper: root.cardColor
+                  label: strings.t("explicit")
+                  size: Style.space(16)
+                }
+                Copy {
+                  Layout.fillWidth: true
+                  Layout.maximumWidth: implicitWidth
+                  text: root.artist
+                  opacity: 0.88
+                  font.pixelSize: Style.font.title
+                }
               }
               Copy {
                 Layout.fillWidth: true

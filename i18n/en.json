@@ -46,6 +46,7 @@
   "time": "%1:%2",
   "time_hours": "%1:%2:%3",
   "credit_album": "%1 · %2",
+  "explicit": "Explicit",
   "remaining": "−%1",
   "seek": "Seek in track",
   "position_of": "%1 of %2",

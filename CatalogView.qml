@@ -347,7 +347,18 @@ ColumnLayout {
       spacing: Style.space(2)
       Caption { text: view.ui.tr("now"); color: view.ui.accent }
       Caption { Layout.fillWidth: true; text: view.ui.queueCurrent?.title ?? ""; font.bold: true }
-      Caption { Layout.fillWidth: true; text: view.ui.queueCurrent?.subtitle ?? ""; opacity: 0.7 }
+      RowLayout {
+        Layout.fillWidth: true
+        spacing: Style.space(5)
+        ExplicitBadge {
+          visible: !!view.ui.queueCurrent?.explicit
+          ink: view.ui.foreground
+          paper: view.ui.cardColor
+          label: view.ui.tr("explicit")
+          size: Style.space(14)
+        }
+        Caption { Layout.fillWidth: true; text: view.ui.queueCurrent?.subtitle ?? ""; opacity: 0.7 }
+      }
     }
     Action {
       text: "󰏌"
@@ -439,16 +450,29 @@ ColumnLayout {
                 font.bold: true
                 font.pixelSize: Style.font.body
               }
-              Caption {
+              RowLayout {
                 Layout.fillWidth: true
-                // The album tells apart versions of a song that share a title and artist.
-                text: result.item.album && view.ui.detail?.kind !== "album"
-                  ? view.ui.tr("credit_album").arg(result.item.subtitle).arg(result.item.album)
-                  : result.item.subtitle
-                // Shorten a long artist list in the middle so the album stays readable.
-                elide: result.item.album ? Text.ElideMiddle : Text.ElideRight
-                visible: text !== ""
-                opacity: 0.68
+                spacing: Style.space(5)
+                visible: subtitle.text !== "" || !!result.item.explicit
+
+                ExplicitBadge {
+                  visible: !!result.item.explicit
+                  ink: view.ui.foreground
+                  paper: view.ui.cardColor
+                  label: view.ui.tr("explicit")
+                  size: Style.space(14)
+                }
+                Caption {
+                  id: subtitle
+                  Layout.fillWidth: true
+                  // The album tells apart versions of a song that share a title and artist.
+                  text: result.item.album && view.ui.detail?.kind !== "album"
+                    ? view.ui.tr("credit_album").arg(result.item.subtitle).arg(result.item.album)
+                    : result.item.subtitle
+                  // Shorten a long artist list in the middle so the album stays readable.
+                  elide: result.item.album ? Text.ElideMiddle : Text.ElideRight
+                  opacity: 0.68
+                }
               }
             }
           }
