@@ -616,8 +616,23 @@ Ui.Panel {
     invoke(apiProcess, [action, ...args])
   }
 
+  function applyLyrics(result) {
+    lyricLines = result.lines ?? []
+    lyricsTimed = result.timed ?? false
+    lyricsStatus = result.error ?? ""
+  }
+
+  // Lyrics for recent tracks, so going back to a song shows them at once.
+  // Only answers that won't change are kept: lyrics, or none for this track.
+  property var lyricsCache: ({})
+
   function fetchLyrics() {
     if (!opened || tab !== "now" || !lyricsVisible || !title || !artist || usingConnect || episode || lyricsProcess.running) return
+    const cached = lyricsCache[trackKey]
+    if (cached) {
+      applyLyrics(cached)
+      return
+    }
     lyricsStatus = ""
     lyricsProcess.key = trackKey
     invoke(lyricsProcess, ["lyrics", title, player?.metadata["xesam:artist"]?.[0] || artist, album, String(Math.round(player?.length ?? 0))])
@@ -684,9 +699,15 @@ Ui.Panel {
         if (root.opened && root.tab === "now" && root.lyricsVisible && root.autoLyrics) Qt.callLater(root.fetchLyrics)
         return
       }
-      root.lyricLines = result.lines ?? []
-      root.lyricsTimed = result.timed ?? false
-      root.lyricsStatus = result.error ?? ""
+      root.applyLyrics(result)
+      if (!result.error || result.error === "no_lyrics") {
+        const cache = Object.assign({}, root.lyricsCache)
+        delete cache[key]
+        cache[key] = result
+        const keys = Object.keys(cache)
+        if (keys.length > 24) delete cache[keys[0]]
+        root.lyricsCache = cache
+      }
     }
   }
 
