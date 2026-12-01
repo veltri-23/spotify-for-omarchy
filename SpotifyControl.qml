@@ -40,10 +40,24 @@ Ui.Button {
   // the pointer came over; Tab still lands here and shows the ring.
   property Item focusBeforePointer: null
   onHotChanged: if (hot && !activeFocus) focusBeforePointer = Window.activeFocusItem
+  // Set while a pointer press is under way, so Enter or Space pressed with
+  // the pointer resting on the button still counts as the keyboard.
+  property bool pointerClick: false
+  // Above the button's own mouse area, which would otherwise take the press
+  // first; a point handler only watches, so the press still reaches it.
+  Item {
+    anchors.fill: parent
+    z: 1
+    PointHandler {
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      onActiveChanged: if (active) control.pointerClick = true
+        else Qt.callLater(() => control.pointerClick = false)
+    }
+  }
   Connections {
     target: control
     function onClicked() {
-      if (!control.hot || control.keyboardFocus || !control.activeFocus) return
+      if (!control.pointerClick || control.keyboardFocus || !control.activeFocus) return
       const back = control.focusBeforePointer
       if (back && back !== control && back.visible) back.forceActiveFocus()
       else control.focus = false

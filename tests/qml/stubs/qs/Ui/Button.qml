@@ -23,6 +23,9 @@ Item {
   readonly property bool hot: mouseArea.containsMouse
   readonly property bool _showFocusRing: focusable && activeFocus
   activeFocusOnTab: focusable
+  Keys.onReturnPressed: if (focusable) root.clicked()
+  Keys.onEnterPressed: if (focusable) root.clicked()
+  Keys.onSpacePressed: if (focusable) root.clicked()
 
   implicitWidth: 30
   implicitHeight: 30

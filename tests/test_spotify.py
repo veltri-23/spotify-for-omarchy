@@ -164,7 +164,9 @@ class BackendTest(unittest.TestCase):
     self.assertEqual(run("saved", TRACK), {"error": "quota_exceeded"})
     self.assertEqual(run("library", "track", "0"), {"error": "quota_exceeded"})
     self.assertEqual(len(self.api.calls), 1)
-    spotify.QUOTA.unlink()
+    run("disconnect")
+    self.assertFalse(spotify.QUOTA.exists(), "signing out clears the pause, for a sign-in with another account")
+    self.setUp()
     self.api.on("GET", "/me/library/contains", [True])
     self.assertEqual(run("saved", TRACK), {"saved": True, "id": TRACK})
 

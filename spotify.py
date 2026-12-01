@@ -150,6 +150,8 @@ def access_token():
 
 
 def connect(client):
+  # A new sign-in may use another developer account, with its own quota.
+  QUOTA.unlink(missing_ok=True)
   import base64
   import hashlib
   import secrets
@@ -1044,6 +1046,7 @@ def main(action, *args):
     with session_lock() as lock:
       flock(lock, LOCK_EX)
       SESSION.unlink(missing_ok=True)
+    QUOTA.unlink(missing_ok=True)
     return {}
   return actions[action](*args)
 

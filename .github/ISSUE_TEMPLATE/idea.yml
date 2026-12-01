@@ -37,7 +37,6 @@ body:
     attributes:
       label: Done when
       description: How we'll know it's finished, one line per result.
-      value: "- [ ] "
   - type: textarea
     id: ai
     attributes:

@@ -34,12 +34,10 @@ Ui.PopupCard {
   property bool entered: false
   property double lastMotion: 0
   property bool lastNearEdge: false
-  property point lastPoint: Qt.point(-1, -1)
 
   onOpenChanged: {
     pointerGone = false
     entered = false
-    lastPoint = Qt.point(-1, -1)
     lingering.stop()
   }
   onPointerPresentChanged: {
@@ -77,19 +75,14 @@ Ui.PopupCard {
     HoverHandler {
       id: motion
       onPointChanged: {
+        // A pointer that stops in the strip along the card's outer edge has
+        // most likely left without a leave event. One that stops anywhere
+        // else is still on the card, however fast it got there.
         const edge = Style.space(14)
         const at = point.position
-        const last = mini.lastPoint
-        // Where the next motion would land at this speed: a quick flick out
-        // can jump the edge strip between two motions.
-        const next = last.x < 0 ? at : Qt.point(2 * at.x - last.x, 2 * at.y - last.y)
-        const w = parent.width
-        const h = parent.height
         mini.lastMotion = Date.now()
-        mini.lastPoint = Qt.point(at.x, at.y)
         mini.pointerGone = false
-        mini.lastNearEdge = at.x < edge || at.x > w - edge || at.y > h - edge
-          || next.x < 0 || next.x > w || next.y > h
+        mini.lastNearEdge = at.x < edge || at.x > parent.width - edge || at.y > parent.height - edge
       }
     }
 

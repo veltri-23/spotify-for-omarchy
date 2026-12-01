@@ -16,6 +16,29 @@ import "PanelRules.js" as Rules
 // Omarchy's; keep it in step with Omarchy's file when that changes. Search
 // for "Spotify:" to find the changes.
 //
+// Omarchy's license for this file:
+//
+//   Copyright (c) David Heinemeier Hansson
+//
+//   Permission is hereby granted, free of charge, to any person obtaining
+//   a copy of this software and associated documentation files (the
+//   "Software"), to deal in the Software without restriction, including
+//   without limitation the rights to use, copy, modify, merge, publish,
+//   distribute, sublicense, and/or sell copies of the Software, and to
+//   permit persons to whom the Software is furnished to do so, subject to
+//   the following conditions:
+//
+//   The above copyright notice and this permission notice shall be
+//   included in all copies or substantial portions of the Software.
+//
+//   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+//   EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+//   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+//   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+//   LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+//   OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+//   WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+//
 // Omarchy's notes follow.
 //
 // Layer-shell popup attached to a bar widget icon, designed for
@@ -310,6 +333,7 @@ PanelWindow {
     }
     if (!bar) return
     if (open) {
+      openedAt = Date.now()
       popoutSwitchClosing = false
       // Spotify: a menu open on another monitor keeps the bar's slot and stays.
       if (!Rules.takesSlot(bar.activePopout, coordinatorKey, activeMenuScreen, screen ? screen.name : "")) return
@@ -349,6 +373,22 @@ PanelWindow {
     }
   }
 
+  // The bar shows a plugin every other plugin's or Omarchy's menu as one
+  // shared marker, so one of them taking over from another never changes
+  // activePopout above. Each menu's window maps as it opens, and Hyprland
+  // names it, so watch for that too. This panel's own window maps as it
+  // opens, so a map just after opening is its own.
+  property double openedAt: 0
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (!event || String(event.name) !== "openlayer" || String(event.data) !== "omarchy-keyboard-panel") return
+      if (root.open && Date.now() - root.openedAt < 500) return
+      root.activeMenuScreen = root.focusedScreen
+      if (root.open && root.yieldsToNewMenu()) root.close()
+    }
+  }
+
   Timer {
     id: focusPrimeTimer
     // Leave enough time for multiple Qt/Wayland commit cycles after the
@@ -377,8 +417,11 @@ PanelWindow {
   readonly property rect cardTarget: Qt.rect(cardOrigin.x, cardOrigin.y, contentWidth, drawnHeight)
   onCardTargetChanged: publishCard()
 
+  // Spotify: only while it holds the bar's slot, or its card would stand in
+  // for another monitor's menu.
   function publishCard() {
     if (!open || !bar || !screen || typeof bar.notePopoutCard !== "function") return
+    if (bar.activePopout !== coordinatorKey) return
     bar.notePopoutCard({ screen: screen.name, x: cardTarget.x, y: cardTarget.y,
                          width: cardTarget.width, height: cardTarget.height })
   }

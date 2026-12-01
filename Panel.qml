@@ -823,10 +823,13 @@ Ui.Panel {
         Qt.callLater(root.currentSaved)
         return
       }
+      // The like button greys out while it can't tell. The used-up quota is
+      // the one reason that lasts, so that one is said.
       if (!result.error) {
         root.savedKnown = true
         root.savedTrack = result.saved
-      } else if (root.opened && root.tab === "now" && result.error !== "connect") {
+        if (root.catalogStatus === "quota_exceeded") root.catalogStatus = ""
+      } else if (result.error === "quota_exceeded" && root.opened && root.tab === "now") {
         root.catalogStatus = result.error
       }
     }

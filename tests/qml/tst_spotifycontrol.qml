@@ -53,6 +53,16 @@ Item {
       verify(home.activeFocus, "focus goes back to where it was, so keys still work")
     }
 
+    function test_enter_with_the_pointer_resting_on_it_keeps_focus() {
+      const next = control()
+      mouseMove(next, next.width / 2, next.height / 2)
+      verify(next.hot)
+      next.forceActiveFocus(Qt.TabFocusReason)
+      keyClick(Qt.Key_Return)
+      compare(next.presses, 1)
+      verify(next.activeFocus, "a key press is not a click, so keyboard focus stays put")
+    }
+
     function test_tab_focus_keeps_ring() {
       const next = control()
       verify(!next.hot)

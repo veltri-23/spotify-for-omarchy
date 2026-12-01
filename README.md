@@ -75,7 +75,7 @@ Lyrics come from [LRCLIB](https://lrclib.net), a free, community-run library. So
 Some songs are only on LRCLIB with the words bleeped out ("f**k", "sh-"). The panel fills them back in so the lyrics match what you hear.
 
 **Liking, library, or search stopped working.**
-Spotify gives each developer account a usage limit, shared by every Client ID on that account. When it's used up, the panel says so and waits 15 minutes before asking Spotify again. Playback and lyrics keep working the whole time.
+Spotify gives each developer account a usage limit, shared by every Client ID on that account. When it's used up, the panel says so and waits 15 minutes before asking Spotify again. Controls for the Spotify app on this computer and lyrics keep working the whole time; other devices come back with the rest.
 
 **How do I update it?**
 Run `omarchy plugin update veltri.spotify`, then `omarchy-restart-shell`.
