@@ -81,9 +81,8 @@ Run `omarchy plugin remove veltri.spotify`.
 ## More to explore
 
 <p align="center">
-  <img src="docs/mini-player.png" alt="The mini player under the bar icon" width="31%">
-  <img src="docs/search.png" alt="Search showing songs with their albums and explicit marks" width="31%">
-  <img src="docs/progress-styles.png" alt="Progress bar styles" width="31%">
+  <img src="docs/mini-player.png" alt="The mini player under the bar icon" width="45%">
+  <img src="docs/search.png" alt="Search showing songs with their albums and explicit marks" width="45%">
 </p>
 
 - **Skip ahead.** Open Up Next and click any song to jump straight to it.
