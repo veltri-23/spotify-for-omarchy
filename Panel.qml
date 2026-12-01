@@ -1114,7 +1114,7 @@ Ui.Panel {
             Layout.fillWidth: true
           }
           Action {
-            visible: root.tab === "now" && !root.showPosition
+            visible: root.tab === "now" && !root.showPosition && root.hasPlayer
             iconText: "󰏘"
             tooltipText: strings.t("progress_style")
             enabled: !root.apiBusy

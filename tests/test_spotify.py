@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 STATE = tempfile.mkdtemp(prefix="spotify-panel-test-")
@@ -184,6 +185,13 @@ class BackendTest(unittest.TestCase):
   def test_a_style_saved_under_its_old_name_is_kept(self):
     spotify.write_state(spotify.PREFERENCES, {"progressStyle": "anakin"})
     self.assertEqual(spotify.load_preferences()["progressStyle"], "blue")
+
+  def test_synced_lyrics_work_without_python_yaml(self):
+    record = {"hasWordSync": True, "lyricsfile": "version: '1.0'\nlines: []",
+              "syncedLyrics": "[00:01.00] First line\n[00:04.50] Second line"}
+    with mock.patch.dict(sys.modules, {"yaml": None}):
+      lines = [line["text"] for line in spotify.lyric_payload(record, 60)["lines"] if line.get("text")]
+    self.assertEqual(lines, ["First line", "Second line"])
 
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
