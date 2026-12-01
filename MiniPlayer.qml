@@ -2,11 +2,13 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Hyprland
 import qs.Commons
 import qs.Ui as Ui
 
 // A small now-playing card shown while the pointer rests on the bar icon.
-// It is a hover popup: moving into it keeps it open, so its buttons work.
+// It is a hover popup: moving into it keeps it open, so its buttons work,
+// until the pointer has been away for a moment or a click lands elsewhere.
 Ui.PopupCard {
   id: mini
 
@@ -16,33 +18,60 @@ Ui.PopupCard {
 
   triggerMode: "hover"
 
+  // How long the card stays after the pointer leaves it, so a slip past the
+  // edge on the way to a button doesn't close it.
+  property int leaveGrace: 2000
+
   // Leaving the popup onto an app window sends it no leave event, so its own
   // hover can stay set after the pointer has gone. Watch motion instead: the
-  // pointer last seen at a side or bottom edge and then still has left, and
-  // five quiet seconds end it regardless.
-  readonly property bool pointerInside: motion.hovered && !pointerGone
+  // pointer last seen at a side or bottom edge, or heading out past one, and
+  // then still has left. A still pointer anywhere else is still in the card;
+  // a click outside closes it.
+  readonly property bool pointerPresent: motion.hovered && !pointerGone
+  // What the bar icon reads: in the card, or left it less than leaveGrace ago.
+  readonly property bool pointerInside: pointerPresent || lingering.running
   property bool pointerGone: false
+  property bool entered: false
   property double lastMotion: 0
   property bool lastNearEdge: false
+  property point lastPoint: Qt.point(-1, -1)
 
-  onOpenChanged: pointerGone = false
+  onOpenChanged: {
+    pointerGone = false
+    entered = false
+    lastPoint = Qt.point(-1, -1)
+    lingering.stop()
+  }
+  onPointerPresentChanged: {
+    if (pointerPresent) {
+      entered = true
+      lingering.stop()
+    } else if (open && entered) {
+      lingering.restart()
+    }
+  }
 
   contentWidth: fittedContentWidth(Style.space(312))
   contentHeight: fittedContentHeight(layout.implicitHeight)
 
   // Covers the whole card, padding included, to follow the pointer in it.
+  // It sits above the content: the buttons take the pointer from anything
+  // under them, and its handler passes the pointer on to them.
   Item {
     anchors.fill: parent
     anchors.margins: -mini.padding
+    z: 1
+
+    Timer {
+      id: lingering
+      interval: mini.leaveGrace
+    }
 
     Timer {
       interval: 250
       repeat: true
       running: mini.open && motion.hovered && !mini.pointerGone
-      onTriggered: {
-        const quiet = Date.now() - mini.lastMotion
-        if ((mini.lastNearEdge && quiet > 250) || quiet > 5000) mini.pointerGone = true
-      }
+      onTriggered: if (mini.lastNearEdge && Date.now() - mini.lastMotion > 250) mini.pointerGone = true
     }
 
     HoverHandler {
@@ -50,10 +79,28 @@ Ui.PopupCard {
       onPointChanged: {
         const edge = Style.space(14)
         const at = point.position
+        const last = mini.lastPoint
+        // Where the next motion would land at this speed: a quick flick out
+        // can jump the edge strip between two motions.
+        const next = last.x < 0 ? at : Qt.point(2 * at.x - last.x, 2 * at.y - last.y)
+        const w = parent.width
+        const h = parent.height
         mini.lastMotion = Date.now()
+        mini.lastPoint = Qt.point(at.x, at.y)
         mini.pointerGone = false
-        mini.lastNearEdge = at.x < edge || at.x > parent.width - edge || at.y > parent.height - edge
+        mini.lastNearEdge = at.x < edge || at.x > w - edge || at.y > h - edge
+          || next.x < 0 || next.x > w || next.y > h
       }
+    }
+
+    // A click outside the card and the bar closes it. Taken only once the
+    // pointer has been in the card, so passing over the bar icon never takes
+    // keyboard focus from the app in use.
+    HyprlandFocusGrab {
+      objectName: "outsideClick"
+      active: mini.open && mini.entered
+      windows: mini.anchorWindow ? [mini, mini.anchorWindow] : [mini]
+      onCleared: mini.ui.miniOpen = false
     }
   }
 
