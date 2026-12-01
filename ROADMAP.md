@@ -5,8 +5,10 @@
 The repo is private for now. When it's ready to share:
 
 - Flip the repo to public on GitHub.
-- Add the `omarchy` and `omarchy-plugin` topics so people searching GitHub can find it.
 - Check that CI runs. GitHub Actions only gives private repos paid minutes, so the workflow hasn't run yet.
+- Add the CI status badge to the top of the README once it's green.
+- Upload `docs/social-preview.png` under Settings → Social preview, so shared links show the panel.
+- Publish the v2.0.0 release.
 - Post it in the Omarchy community with the demo GIF and the one-line install.
 
 ## Smaller things

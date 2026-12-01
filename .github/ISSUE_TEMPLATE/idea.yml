@@ -1,0 +1,11 @@
+name: Idea
+description: Suggest something new or a change
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Tell us what you'd use it for. A sketch or a screenshot of something similar is great.
+    validations:
+      required: true

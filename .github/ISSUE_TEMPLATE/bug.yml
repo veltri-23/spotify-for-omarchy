@@ -1,0 +1,34 @@
+name: Bug
+description: Something isn't working the way it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead. Screenshots help a lot.
+    validations:
+      required: true
+  - type: input
+    id: omarchy
+    attributes:
+      label: Omarchy version
+      placeholder: "Output of: pacman -Q omarchy"
+    validations:
+      required: true
+  - type: dropdown
+    id: bar
+    attributes:
+      label: Where is your bar?
+      options: [Top, Bottom, Left, Right]
+  - type: dropdown
+    id: account
+    attributes:
+      label: Is your Spotify account connected in the panel?
+      options: ["Yes", "No"]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: "Anything from `journalctl --user -b | grep -i spotify`. Please leave out your Client ID."
+      render: text
