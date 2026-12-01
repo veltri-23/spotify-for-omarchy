@@ -1,4 +1,4 @@
-# Omarchy Spotify
+# Spotify for Omarchy
 
 **Your music, right in the top bar.** Click the little Spotify icon and everything's there: the album art, play and skip, lyrics that light up as they're sung, what's playing next, your playlists, and search. No hunting for the Spotify window.
 
@@ -148,3 +148,5 @@ See the [roadmap](ROADMAP.md).
 ## License
 
 [MIT](LICENSE). Free to use, change, and share.
+
+Spotify for Omarchy is a community project. It isn't made or endorsed by Spotify. Spotify is a trademark of Spotify AB.
