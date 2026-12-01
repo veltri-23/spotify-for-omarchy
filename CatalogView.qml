@@ -5,6 +5,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui as Ui
 
 ColumnLayout {
@@ -109,40 +110,138 @@ ColumnLayout {
     }
   }
 
-  Caption {
-    Layout.fillWidth: true
-    visible: !view.ui.connected
-    wrapMode: Text.Wrap
-    text: view.ui.tr("search_setup")
+  // First-run sign-in, as numbered steps, so nobody needs the README for it.
+  property bool redirectCopied: false
+  Timer {
+    id: copiedReset
+    interval: 2000
+    onTriggered: view.redirectCopied = false
   }
-  RowLayout {
-    Layout.fillWidth: true
+
+  ColumnLayout {
     visible: !view.ui.connected
-    Entry {
-      id: client
+    Layout.fillWidth: true
+    spacing: Style.space(12)
+
+    Text {
       Layout.fillWidth: true
-      placeholderText: view.ui.tr("client_id")
-      maximumLength: 32
-      onAccepted: if (text.length === 32) view.ui.api("connect", text.trim())
-    }
-    Action {
-      text: view.ui.tr("sign_in")
-      accent: view.ui.accent
-      selected: true
-      enabled: client.text.length === 32 && !view.ui.apiBusy
-      onClicked: view.ui.api("connect", client.text.trim())
-    }
-  }
-  RowLayout {
-    visible: !view.ui.connected
-    Layout.fillWidth: true
-    Action {
-      text: view.ui.tr("developer_dashboard")
-      onClicked: Quickshell.execDetached(["xdg-open", "https://developer.spotify.com/dashboard"])
+      text: view.ui.tr("connect_title")
+      textFormat: Text.PlainText
+      wrapMode: Text.Wrap
+      color: view.ui.foreground
+      font.family: view.ui.bar?.fontFamily ?? Style.font.family
+      font.pixelSize: Style.font.title
+      font.bold: true
     }
     Caption {
       Layout.fillWidth: true
-      text: view.ui.tr("callback").arg(view.ui.redirect)
+      wrapMode: Text.Wrap
+      opacity: 0.75
+      font.pixelSize: Style.font.body
+      text: view.ui.tr("connect_why")
+    }
+
+    Repeater {
+      model: [
+        { key: "connect_step_dashboard", extra: "dashboard" },
+        { key: "connect_step_redirect", extra: "redirect" },
+        { key: "connect_step_api", extra: "" },
+        { key: "connect_step_users", extra: "" },
+        { key: "connect_step_client", extra: "client" }
+      ]
+
+      RowLayout {
+        id: step
+        required property var modelData
+        required property int index
+        Layout.fillWidth: true
+        spacing: Style.space(10)
+
+        Rectangle {
+          Layout.alignment: Qt.AlignTop
+          implicitWidth: Style.space(24)
+          implicitHeight: implicitWidth
+          radius: width / 2
+          color: Qt.alpha(view.ui.accent, 0.18)
+          Text {
+            anchors.centerIn: parent
+            text: Commons.I18n.formatNumber(step.index + 1)
+            textFormat: Text.PlainText
+            color: view.ui.accent
+            font.family: view.ui.bar?.fontFamily ?? Style.font.family
+            font.pixelSize: Style.font.caption
+            font.bold: true
+          }
+        }
+
+        ColumnLayout {
+          Layout.fillWidth: true
+          spacing: Style.space(6)
+
+          Caption {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            font.pixelSize: Style.font.body
+            text: view.ui.tr(step.modelData.key)
+          }
+          Action {
+            visible: step.modelData.extra === "dashboard"
+            text: view.ui.tr("open_dashboard")
+            tone: "soft"
+            onClicked: Quickshell.execDetached(["xdg-open", "https://developer.spotify.com/dashboard"])
+          }
+          RowLayout {
+            visible: step.modelData.extra === "redirect"
+            Layout.fillWidth: true
+            spacing: Style.space(6)
+            Rectangle {
+              Layout.fillWidth: true
+              implicitHeight: Style.space(36)
+              radius: Style.space(8)
+              color: Qt.alpha(view.ui.foreground, 0.065)
+              border.color: Qt.alpha(view.ui.foreground, 0.2)
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                x: Style.space(10)
+                width: parent.width - Style.space(20)
+                text: view.ui.redirect
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: view.ui.foreground
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+              }
+            }
+            Action {
+              text: view.ui.tr(view.redirectCopied ? "copied" : "copy")
+              tone: "soft"
+              onClicked: {
+                Quickshell.execDetached(["wl-copy", view.ui.redirect])
+                view.redirectCopied = true
+                copiedReset.restart()
+              }
+            }
+          }
+          RowLayout {
+            visible: step.modelData.extra === "client"
+            Layout.fillWidth: true
+            Entry {
+              id: client
+              Layout.fillWidth: true
+              placeholderText: view.ui.tr("client_id")
+              maximumLength: 32
+              onAccepted: if (text.trim().length === 32) view.ui.api("connect", text.trim())
+            }
+            Action {
+              text: view.ui.tr("sign_in")
+              tone: "primary"
+              enabled: client.text.trim().length === 32 && !view.ui.apiBusy
+              onClicked: view.ui.api("connect", client.text.trim())
+            }
+          }
+        }
+      }
     }
   }
   RowLayout {

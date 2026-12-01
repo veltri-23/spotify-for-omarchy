@@ -1165,7 +1165,25 @@ Ui.Panel {
             Layout.fillWidth: true
             spacing: Style.space(14)
 
+            // Nothing playing: a friendly mark and one clear next step.
+            Rectangle {
+              visible: !root.hasPlayer
+              Layout.alignment: Qt.AlignHCenter
+              Layout.topMargin: Style.space(18)
+              implicitWidth: Style.space(112)
+              implicitHeight: implicitWidth
+              radius: width / 2
+              color: Qt.alpha(root.accent, 0.14)
+              Copy {
+                anchors.centerIn: parent
+                text: "󰓇"
+                color: root.accent
+                font.pixelSize: Style.space(56)
+              }
+            }
+
             CoverArt {
+              visible: root.hasPlayer
               Layout.alignment: Qt.AlignHCenter
               Layout.preferredWidth: root.coverSize
               Layout.preferredHeight: root.coverSize
@@ -1193,11 +1211,27 @@ Ui.Panel {
               Copy {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                text: root.hasPlayer ? root.title || strings.t("idle") : strings.t(root.nativeApp ? "closed" : "native_required")
+                text: root.hasPlayer ? root.title || strings.t("idle") : strings.t("idle")
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 font.pixelSize: Style.space(24)
                 font.bold: true
+              }
+              Copy {
+                visible: !root.hasPlayer
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                opacity: 0.75
+                text: strings.t(root.nativeApp ? "closed" : "native_required")
+              }
+              Action {
+                visible: !root.hasPlayer && !!root.nativeApp
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: Style.space(10)
+                tone: "primary"
+                text: strings.t("open")
+                onClicked: root.openSpotify()
               }
               // The badge sits right beside the centered artist name. Nothing in
               // the row fills, so the row stays as wide as its content.
@@ -1361,6 +1395,9 @@ Ui.Panel {
           }
 
           RowLayout {
+            // Up Next and Devices have nothing to show until something plays or
+            // the account is connected.
+            visible: root.hasPlayer || root.connected
             Layout.fillWidth: true
             spacing: Style.space(5)
             Action {
@@ -1556,12 +1593,6 @@ Ui.Panel {
             }
           }
 
-          Action {
-            visible: !root.hasPlayer && !!root.nativeApp
-            Layout.alignment: Qt.AlignHCenter
-            text: strings.t("open")
-            onClicked: root.openSpotify()
-          }
         }
 
         ProgressStylePicker {

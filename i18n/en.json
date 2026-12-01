@@ -1,5 +1,5 @@
 {
-  "closed": "Open Spotify to start listening.",
+  "closed": "Play something in Spotify and it shows up here.",
   "idle": "Nothing playing",
   "advertisement": "Advertisement",
   "open": "Open Spotify",
@@ -18,10 +18,7 @@
   "no_lyrics": "Lyrics are unavailable for this track.",
   "loading": "Loading…",
   "search": "Search",
-  "search_setup": "Connect a Spotify Premium account to search, browse your library, and see Up Next. Add the redirect URI to your Spotify developer app, then sign in.",
   "client_id": "Spotify Client ID",
-  "developer_dashboard": "Developer dashboard",
-  "callback": "Redirect URI: %1",
   "sign_in": "Sign in",
   "finish_browser": "Finish signing in in your browser.",
   "sign_in_failed": "Sign-in failed. Check the redirect URI and try again.",
@@ -129,5 +126,15 @@
   "style_purple": "Purple Saber",
   "style_red": "Red Saber",
   "easter_eggs": "Track easter eggs",
-  "easter_eggs_hint": "Some tracks swap the progress bar for artwork of their own."
+  "easter_eggs_hint": "Some tracks swap the progress bar for artwork of their own.",
+  "connect_title": "Connect your Spotify account",
+  "connect_why": "Your playlists, search, and other devices need a free Spotify developer app. It's a one-time setup that takes about five minutes. Playback and lyrics already work without it.",
+  "connect_step_dashboard": "Open the Spotify developer dashboard, sign in, and click Create app. Any name and description will do.",
+  "connect_step_redirect": "Under Redirect URIs, paste this address and click Add. It means “this computer”, so it’s the same for everyone.",
+  "connect_step_api": "Tick Web API, agree to the terms, and save.",
+  "connect_step_users": "Open the app’s Settings, then User Management, and add the email you use for Spotify.",
+  "connect_step_client": "Copy the Client ID from Settings and paste it here. Your browser opens so you can approve.",
+  "open_dashboard": "Open dashboard",
+  "copy": "Copy",
+  "copied": "Copied"
 }
