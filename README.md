@@ -129,7 +129,7 @@ Run `omarchy plugin remove veltri.spotify`.
 
 ### Where things are stored
 
-- Sign-in: `~/.local/state/omarchy/spotify-panel/session.json`, readable only by you. Don't copy it between machines; sign in on each one.
+- Sign-in: `~/.local/state/omarchy/spotify-panel/session.json`, readable only by you. Don't copy it between machines. Sign in on each one instead.
 - Settings and pins: `~/.local/state/omarchy/spotify-panel/`.
 - Cached covers: `~/.cache/omarchy/spotify-covers/`.
 
