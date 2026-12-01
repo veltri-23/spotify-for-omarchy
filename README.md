@@ -34,7 +34,7 @@ You'll need Omarchy and the Spotify app (if you don't have Spotify yet, install 
 1. Open a terminal (<kbd>Super</kbd> + <kbd>Return</kbd>), paste this, and press Enter:
 
    ```bash
-   omarchy plugin add https://github.com/veltri-23/omarchy-spotify.git --enable --yes && omarchy bar put veltri.spotify --after omarchy.audio
+   omarchy plugin add https://github.com/veltri-23/spotify-for-omarchy.git --enable --yes && omarchy bar put veltri.spotify --after omarchy.audio
    ```
 
 2. A Spotify icon appears in your top bar, next to the volume. Play something in Spotify, then click the icon.
