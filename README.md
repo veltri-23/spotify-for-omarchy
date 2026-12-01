@@ -18,13 +18,13 @@
 | ⌨️ **Mouse or keyboard** | Everything works with the arrow keys, Enter, and Escape too. |
 
 <p align="center">
-  <img src="docs/colors.png" alt="Now Playing in red, blue, gold, and magenta for four different songs">
+  <img src="docs/colors.png" alt="Now Playing for six songs in orange, red, magenta, blue, green, and yellow, each with a different progress bar" width="900">
 </p>
 
 Light theme? It works there too. The colors darken a little so they stay easy to read.
 
 <p align="center">
-  <img src="docs/light.png" alt="Now Playing on a light theme in magenta, gold, and blue">
+  <img src="docs/light.png" alt="Now Playing on a light theme in magenta, yellow, and blue">
 </p>
 
 ## Get started
@@ -81,8 +81,9 @@ Run `omarchy plugin remove veltri.spotify`.
 ## More to explore
 
 <p align="center">
-  <img src="docs/mini-player.png" alt="The mini player under the bar icon" width="45%">
-  <img src="docs/search.png" alt="Search showing songs with their albums and explicit marks" width="45%">
+  <img src="docs/mini-player.png" alt="The mini player under the bar icon" width="31%">
+  <img src="docs/search.png" alt="Search showing songs with their albums and explicit marks" width="31%">
+  <img src="docs/progress-styles.png" alt="The progress bar styles: Standard and the Green, Blue, Purple, and Red Sabers" width="31%">
 </p>
 
 - **Skip ahead.** Open Up Next and click any song to jump straight to it.
