@@ -21,7 +21,9 @@ SESSION = STATE_DIR / "session.json"
 PINS = STATE_DIR / "pins.json"
 PREFERENCES = STATE_DIR / "preferences.json"
 COVER_CACHE = (Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "omarchy/spotify-covers").absolute()
-PROGRESS_STYLES = ("standard", "luke", "anakin", "mace", "red")
+PROGRESS_STYLES = ("standard", "emerald", "azure", "amethyst", "crimson")
+# Earlier names for the same styles, so a saved choice survives the rename.
+RENAMED_STYLES = {"luke": "emerald", "anakin": "azure", "mace": "amethyst", "red": "crimson"}
 COVER_FILES = re.compile(r"[0-9a-f]{40}\.(jpg|png)")
 SESSION_LOCK = STATE_DIR / "session.lock"
 BASE_SCOPES = {
@@ -665,7 +667,7 @@ def load_preferences():
     saved = {}
   if not isinstance(saved, dict):
     saved = {}
-  style = saved.get("progressStyle")
+  style = RENAMED_STYLES.get(saved.get("progressStyle"), saved.get("progressStyle"))
   return {"lyricsVisible": saved.get("lyricsVisible") is not False,
           "autoLyrics": saved.get("autoLyrics") is True,
           "progressStyle": style if style in PROGRESS_STYLES else "standard",

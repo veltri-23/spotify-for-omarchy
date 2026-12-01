@@ -25,10 +25,10 @@ Item {
   signal rightClicked()
 
   readonly property bool hasBlade: !easterEgg && width >= Style.space(112)
-    && ["luke", "anakin", "mace", "red"].includes(preset)
+    && ["emerald", "azure", "amethyst", "crimson"].includes(preset)
   readonly property bool illustrated: hasBlade || easterEgg
-  readonly property color bladeColor: preset === "luke" ? "#54f889"
-    : preset === "anakin" ? "#53b8ff" : preset === "mace" ? "#b77aff" : "#ff425e"
+  readonly property color bladeColor: preset === "emerald" ? "#54f889"
+    : preset === "azure" ? "#53b8ff" : preset === "amethyst" ? "#b77aff" : "#ff425e"
   readonly property real hiltWidth: Math.min(Style.space(128), width * (preview ? 0.46 : 0.34), height * 4.8)
   readonly property real rollHeight: Math.min(height * 0.76, Math.max(Style.space(16), (railEnd - railStart) * 0.063))
   readonly property real unit: Math.max(0.5, Math.min(Style.space(1), height / 36))

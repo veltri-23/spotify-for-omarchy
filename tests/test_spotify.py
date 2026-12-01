@@ -142,9 +142,9 @@ class BackendTest(unittest.TestCase):
 
   def test_easter_eggs_stay_on_unless_turned_off(self):
     self.assertTrue(spotify.load_preferences()["easterEggs"])
-    run("preferences", "true", "false", "luke", "false")
+    run("preferences", "true", "false", "emerald", "false")
     self.assertEqual(spotify.load_preferences()["easterEggs"], False)
-    run("preferences", "true", "false", "luke")
+    run("preferences", "true", "false", "emerald")
     self.assertTrue(spotify.load_preferences()["easterEggs"])
 
   def test_rate_limit_reports_how_long_to_wait(self):
@@ -180,6 +180,10 @@ class BackendTest(unittest.TestCase):
   def test_rows_say_whether_a_track_is_explicit(self):
     self.assertTrue(spotify.row({"type": "track", "id": TRACK, "name": "x", "explicit": True})["explicit"])
     self.assertFalse(spotify.row({"type": "track", "id": TRACK, "name": "x"})["explicit"])
+
+  def test_a_style_saved_under_its_old_name_is_kept(self):
+    spotify.write_state(spotify.PREFERENCES, {"progressStyle": "anakin"})
+    self.assertEqual(spotify.load_preferences()["progressStyle"], "azure")
 
   def test_reads_still_require_json(self):
     self.api.on("GET", "/me/tracks", b"<html>maintenance</html>", "text/html")
