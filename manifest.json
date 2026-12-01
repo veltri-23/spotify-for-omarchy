@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "veltri.spotify",
   "name": "Spotify for Omarchy",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "author": "veltri",
   "description": "Spotify in the Omarchy bar: album-art colors, synced lyrics, your library, and search",
   "kinds": [
