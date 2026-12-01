@@ -333,7 +333,6 @@ PanelWindow {
     }
     if (!bar) return
     if (open) {
-      openedAt = Date.now()
       popoutSwitchClosing = false
       // Spotify: a menu open on another monitor keeps the bar's slot and stays.
       if (!Rules.takesSlot(bar.activePopout, coordinatorKey, activeMenuScreen, screen ? screen.name : "")) return
@@ -376,14 +375,23 @@ PanelWindow {
   // The bar shows a plugin every other plugin's or Omarchy's menu as one
   // shared marker, so one of them taking over from another never changes
   // activePopout above. Each menu's window maps as it opens, and Hyprland
-  // names it, so watch for that too. This panel's own window maps as it
-  // opens, so a map just after opening is its own.
-  property double openedAt: 0
+  // names it, so watch for that too. This panel's own window maps when it
+  // becomes visible (not when it reopens mid-fade, still mapped), so the
+  // first such event after that is its own.
+  property bool ownMapPending: false
+  property double ownMapSince: 0
+  onVisibleChanged: if (visible) {
+    ownMapPending = true
+    ownMapSince = Date.now()
+  }
   Connections {
     target: Hyprland
     function onRawEvent(event) {
       if (!event || String(event.name) !== "openlayer" || String(event.data) !== "omarchy-keyboard-panel") return
-      if (root.open && Date.now() - root.openedAt < 500) return
+      if (root.ownMapPending) {
+        root.ownMapPending = false
+        if (Date.now() - root.ownMapSince < 3000) return
+      }
       root.activeMenuScreen = root.focusedScreen
       if (root.open && root.yieldsToNewMenu()) root.close()
     }

@@ -149,9 +149,7 @@ def access_token():
     return save_session(client, response, refresh, session.get("scope", ""))
 
 
-def connect(client):
-  # A new sign-in may use another developer account, with its own quota.
-  QUOTA.unlink(missing_ok=True)
+def connect(client, fresh=True):
   import base64
   import hashlib
   import secrets
@@ -211,6 +209,10 @@ def connect(client):
   with session_lock() as lock:
     flock(lock, LOCK_EX)
     save_session(client, response, previous_scope=" ".join(sorted(SCOPES)))
+  # A new sign-in may use another developer account, with its own quota.
+  # Reconnecting keeps the same Client ID, so the same quota.
+  if fresh:
+    QUOTA.unlink(missing_ok=True)
   return session_status()
 
 
@@ -230,7 +232,7 @@ def session_status():
 
 
 def reconnect():
-  return connect(read_session()["client_id"])
+  return connect(read_session()["client_id"], fresh=False)
 
 
 

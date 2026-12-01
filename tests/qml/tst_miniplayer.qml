@@ -78,7 +78,7 @@ Item {
       const play = playPoint(mini)
       mouseMove(mini, play.x, play.y)
       wait(mini.leaveGrace + 400)
-      verify(mini.pointerInside, "a pointer resting on Play, however fast it got there, is still in the card")
+      verify(mini.pointerPresent, "a pointer resting on Play, however fast it got there, is still in the card")
       mouseClick(mini, play.x, play.y)
       compare(fakeController.toggles, 1)
       verify(mini.pointerInside)

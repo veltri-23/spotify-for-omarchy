@@ -2,7 +2,7 @@
 
 ## 2.0.1
 
-- The mini player stays open while you move onto Play or Skip. It closes when you click somewhere else, or a couple of seconds after the pointer leaves it.
+- The mini player stays open while you move onto Play or Skip. It closes when you click somewhere else, and usually a couple of seconds after the pointer leaves it.
 - Clicking Next, or any panel button, no longer leaves it boxed in grey until the panel closes.
 - On more than one monitor, the panel stays open while you click and work on another monitor, and other bar menus there leave it open. A click outside it on its own monitor still closes it.
 - When Spotify's usage limit for your developer account runs out, the panel says so instead of "try again in a moment", and stops asking Spotify for 15 minutes. The like button used to grey out with no reason. Signing out or in again clears the wait.
