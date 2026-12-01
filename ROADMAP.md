@@ -9,6 +9,8 @@ The repo is private for now. When it's ready to share:
 - Add the CI status badge to the top of the README once it's green.
 - Upload `docs/social-preview.png` under Settings → Social preview, so shared links show the panel.
 - Publish the v2.0.0 release.
+- Under Settings → Code security, turn on private vulnerability reporting (SECURITY.md points to it), secret scanning, and push protection.
+- Turn on Discussions for questions, so issues stay for bugs.
 - Post it in the Omarchy community with the demo GIF and the one-line install.
 
 ## Smaller things
