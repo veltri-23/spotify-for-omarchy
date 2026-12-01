@@ -143,7 +143,7 @@ Run `omarchy plugin remove veltri.spotify`.
 
 ## What's next
 
-See the [roadmap](ROADMAP.md).
+See the [roadmap](ROADMAP.md) and the [changelog](CHANGELOG.md). Want to help? Read [CONTRIBUTING](CONTRIBUTING.md).
 
 ## License
 
