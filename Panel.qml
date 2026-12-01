@@ -29,6 +29,14 @@ Ui.Panel {
     }
     return null
   }
+  // The bar asks the open menu to give way whenever another bar menu opens,
+  // on any monitor. This one gives way only to a menu on its own monitor.
+  function closeForPopoutSwitch() {
+    if (!panel.yieldsToNewMenu()) return
+    popoutSwitchClosing = true
+    close()
+    Qt.callLater(function() { popoutSwitchClosing = false })
+  }
   readonly property bool playing: usingConnect ? !!connectState?.playing : !!player?.isPlaying
 
   function openSpotify(url = "") {
@@ -815,9 +823,14 @@ Ui.Panel {
         Qt.callLater(root.currentSaved)
         return
       }
+      // The like button greys out while it can't tell. The used-up quota is
+      // the one reason that lasts, so that one is said.
       if (!result.error) {
         root.savedKnown = true
         root.savedTrack = result.saved
+        if (root.catalogStatus === "quota_exceeded") root.catalogStatus = ""
+      } else if (result.error === "quota_exceeded" && root.opened && root.tab === "now") {
+        root.catalogStatus = result.error
       }
     }
   }
@@ -1013,7 +1026,7 @@ Ui.Panel {
     onTriggered: root.refreshConnect()
   }
 
-  Ui.KeyboardPanel {
+  SpotifyPanelWindow {
     id: panel
     anchorItem: button
     owner: root

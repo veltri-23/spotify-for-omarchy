@@ -18,6 +18,10 @@ API = "https://api.spotify.com/v1"
 REDIRECT = "http://127.0.0.1:48153/callback"
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "omarchy/spotify-panel"
 SESSION = STATE_DIR / "session.json"
+# When Spotify said the developer account's quota was used up. Calls pause
+# until QUOTA_PAUSE has passed, since retrying sooner only spends more.
+QUOTA = STATE_DIR / "quota.json"
+QUOTA_PAUSE = 15 * 60
 PINS = STATE_DIR / "pins.json"
 PREFERENCES = STATE_DIR / "preferences.json"
 COVER_CACHE = (Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "omarchy/spotify-covers").absolute()
@@ -145,7 +149,7 @@ def access_token():
     return save_session(client, response, refresh, session.get("scope", ""))
 
 
-def connect(client):
+def connect(client, fresh=True):
   import base64
   import hashlib
   import secrets
@@ -205,6 +209,10 @@ def connect(client):
   with session_lock() as lock:
     flock(lock, LOCK_EX)
     save_session(client, response, previous_scope=" ".join(sorted(SCOPES)))
+  # A new sign-in may use another developer account, with its own quota.
+  # Reconnecting keeps the same Client ID, so the same quota.
+  if fresh:
+    QUOTA.unlink(missing_ok=True)
   return session_status()
 
 
@@ -224,7 +232,7 @@ def session_status():
 
 
 def reconnect():
-  return connect(read_session()["client_id"])
+  return connect(read_session()["client_id"], fresh=False)
 
 
 
@@ -236,7 +244,19 @@ def spotify_reason(error):
   return detail.get("reason", "") if isinstance(detail, dict) else ""
 
 
+def quota_paused():
+  try:
+    return time.time() < float(json.loads(QUOTA.read_text())["since"]) + QUOTA_PAUSE
+  except (OSError, ValueError, TypeError, KeyError):
+    return False
+
+
 def spotify(path, params=None, **options):
+  # Every Client ID on a Spotify developer account shares one quota. Once
+  # it's used up, Spotify refuses everything for a while, unlike the brief
+  # waits of a rate limit.
+  if quota_paused():
+    raise PanelError("quota_exceeded")
   url = API + path
   if params:
     url += "?" + urlencode(params)
@@ -246,6 +266,9 @@ def spotify(path, params=None, **options):
   except HTTPError as error:
     player = path.startswith("/me/player")
     if error.code == 429:
+      if spotify_reason(error) == "QUOTA_EXCEEDED":
+        write_state(QUOTA, {"since": time.time()})
+        raise PanelError("quota_exceeded") from error
       wait = str((error.headers or {}).get("Retry-After") or "")
       raise RateLimited(int(wait) if re.fullmatch(r"\d{1,5}", wait) else 0) from error
     if error.code == 404 and not player:
@@ -1025,6 +1048,7 @@ def main(action, *args):
     with session_lock() as lock:
       flock(lock, LOCK_EX)
       SESSION.unlink(missing_ok=True)
+    QUOTA.unlink(missing_ok=True)
     return {}
   return actions[action](*args)
 

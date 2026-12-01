@@ -2,11 +2,36 @@ name: Bug
 description: Something isn't working the way it should
 labels: [bug]
 body:
-  - type: textarea
-    id: what
+  - type: markdown
     attributes:
-      label: What happened?
-      description: What you did, what you expected, and what happened instead. Screenshots help a lot.
+      value: Short and plain is best. [CONTRIBUTING](https://github.com/veltri-23/spotify-for-omarchy/blob/main/CONTRIBUTING.md) explains each part.
+  - type: input
+    id: tldr
+    attributes:
+      label: TL;DR
+      description: One line, 20 words at most, plain words.
+      placeholder: The like button stays grey and does nothing.
+    validations:
+      required: true
+  - type: textarea
+    id: plain
+    attributes:
+      label: In plain English
+      description: Two or three sentences. What happens, and why it matters to you. Screenshots help a lot.
+    validations:
+      required: true
+  - type: input
+    id: goal
+    attributes:
+      label: Goal
+      description: What should happen instead, in one sentence.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What you did, step by step, to make it happen.
     validations:
       required: true
   - type: input
@@ -32,3 +57,17 @@ body:
       label: Log lines
       description: "Anything from `journalctl --user -b | grep -i spotify`. Please leave out your Client ID."
       render: text
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How we'll both know it's fixed, one line per result.
+  - type: textarea
+    id: ai
+    attributes:
+      label: AI context (optional)
+      description: If an AI helped, paste its notes here. It's shown folded so the top stays short.
+      value: |
+        <details><summary>AI context</summary>
+
+        </details>
