@@ -124,10 +124,10 @@
   "paused": "Paused",
   "progress_style": "Progress bar style",
   "style_standard": "Standard",
-  "style_emerald": "Emerald",
-  "style_azure": "Azure",
-  "style_amethyst": "Amethyst",
-  "style_crimson": "Crimson",
+  "style_green": "Green Saber",
+  "style_blue": "Blue Saber",
+  "style_purple": "Purple Saber",
+  "style_red": "Red Saber",
   "easter_eggs": "Track easter eggs",
   "easter_eggs_hint": "Some tracks swap the progress bar for artwork of their own."
 }

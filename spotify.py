@@ -21,9 +21,9 @@ SESSION = STATE_DIR / "session.json"
 PINS = STATE_DIR / "pins.json"
 PREFERENCES = STATE_DIR / "preferences.json"
 COVER_CACHE = (Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "omarchy/spotify-covers").absolute()
-PROGRESS_STYLES = ("standard", "emerald", "azure", "amethyst", "crimson")
+PROGRESS_STYLES = ("standard", "green", "blue", "purple", "red")
 # Earlier names for the same styles, so a saved choice survives the rename.
-RENAMED_STYLES = {"luke": "emerald", "anakin": "azure", "mace": "amethyst", "red": "crimson"}
+RENAMED_STYLES = {"luke": "green", "anakin": "blue", "mace": "purple"}
 COVER_FILES = re.compile(r"[0-9a-f]{40}\.(jpg|png)")
 SESSION_LOCK = STATE_DIR / "session.lock"
 BASE_SCOPES = {

@@ -61,10 +61,10 @@ ColumnLayout {
 
     model: [
       { preset: "standard", label: "style_standard" },
-      { preset: "emerald", label: "style_emerald" },
-      { preset: "azure", label: "style_azure" },
-      { preset: "amethyst", label: "style_amethyst" },
-      { preset: "crimson", label: "style_crimson" }
+      { preset: "green", label: "style_green" },
+      { preset: "blue", label: "style_blue" },
+      { preset: "purple", label: "style_purple" },
+      { preset: "red", label: "style_red" }
     ]
 
     Controls.AbstractButton {
