@@ -29,7 +29,7 @@ Light theme? It works there too. The colors darken a little so they stay easy to
 
 ## Get started
 
-You'll need Omarchy and the Spotify app (if you don't have Spotify yet, install it from the Omarchy menu).
+You'll need Omarchy 4.5 or newer and the Spotify app (if you don't have Spotify yet, install it from the Omarchy menu).
 
 1. Open a terminal (<kbd>Super</kbd> + <kbd>Return</kbd>), paste this, and press Enter:
 
