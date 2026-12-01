@@ -826,6 +826,8 @@ Ui.Panel {
       if (!result.error) {
         root.savedKnown = true
         root.savedTrack = result.saved
+      } else if (root.opened && root.tab === "now" && result.error !== "connect") {
+        root.catalogStatus = result.error
       }
     }
   }

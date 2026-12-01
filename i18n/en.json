@@ -36,6 +36,7 @@
   "not_found": "Spotify couldn’t find that item. It may have been removed.",
   "player_restricted": "Spotify doesn’t allow that on this device right now.",
   "rate_limited": "Too many requests. Try again in a moment.",
+  "quota_exceeded": "Spotify’s usage limit for your developer account is used up for now. Liking, library, and search come back once it resets. Playback and lyrics still work.",
   "rate_limited_seconds": "Spotify asked the panel to wait %1 seconds. Try again then.",
   "rate_limited_minutes": "Spotify asked the panel to wait about %1 minutes. Try again then.",
   "offline": "Can’t reach Spotify. Check your connection and try again.",
