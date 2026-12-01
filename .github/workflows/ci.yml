@@ -16,7 +16,7 @@ jobs:
       - name: Install tools
         run: pacman -Syu --noconfirm --needed python qt6-declarative git
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Backend tests
         run: python3 -m unittest discover -s tests -v
