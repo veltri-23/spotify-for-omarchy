@@ -1,5 +1,7 @@
 # Spotify for Omarchy
 
+[![CI](https://github.com/veltri-23/spotify-for-omarchy/actions/workflows/ci.yml/badge.svg)](https://github.com/veltri-23/spotify-for-omarchy/actions/workflows/ci.yml)
+
 **Your music, right in the top bar.** Click the little Spotify icon and everything's there: the album art, play and skip, lyrics that light up as they're sung, what's playing next, your playlists, and search. No hunting for the Spotify window.
 
 <p align="center">
