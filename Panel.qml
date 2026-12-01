@@ -1086,7 +1086,10 @@ Ui.Panel {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: -panel.padding
-        height: root.coverSize + Style.space(300)
+        // Never taller than the card: short views (nothing playing, the style
+        // picker) would otherwise show the glow's backing below the card.
+        height: Math.min(root.coverSize + Style.space(300), parent.height + panel.padding * 2)
+        visible: String(source) !== ""
         z: -1
         radius: Style.cornerRadius
         source: root.tab === "now" && root.hasPlayer ? root.coverPath(root.artUrl) : ""
