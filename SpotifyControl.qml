@@ -34,6 +34,22 @@ Ui.Button {
 
   onActiveFocusChanged: keyboardFocus = activeFocus && !hot
 
+  // Ui.Button focuses a button when it's clicked and then keeps its focus
+  // ring lit until something else takes focus, so a clicked Next stayed
+  // boxed until the panel closed. Hand focus back to whatever had it before
+  // the pointer came over; Tab still lands here and shows the ring.
+  property Item focusBeforePointer: null
+  onHotChanged: if (hot && !activeFocus) focusBeforePointer = Window.activeFocusItem
+  Connections {
+    target: control
+    function onClicked() {
+      if (!control.hot || control.keyboardFocus || !control.activeFocus) return
+      const back = control.focusBeforePointer
+      if (back && back !== control && back.visible) back.forceActiveFocus()
+      else control.focus = false
+    }
+  }
+
   Accessible.role: Accessible.Button
   Accessible.name: tooltipText || text
   Accessible.onPressAction: if (enabled) clicked()

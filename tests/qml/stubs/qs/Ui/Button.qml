@@ -1,7 +1,8 @@
 import QtQuick
 
 // Test stand-in for Omarchy's Button: like the real one, a hover-enabled
-// MouseArea takes the pointer while it is over the button.
+// MouseArea takes the pointer while it is over the button, and a click
+// focuses a focusable button, whose focus ring then shows.
 Item {
   id: root
   signal clicked()
@@ -20,6 +21,8 @@ Item {
   property real horizontalPadding
   property real verticalPadding
   readonly property bool hot: mouseArea.containsMouse
+  readonly property bool _showFocusRing: focusable && activeFocus
+  activeFocusOnTab: focusable
 
   implicitWidth: 30
   implicitHeight: 30
@@ -28,6 +31,9 @@ Item {
     id: mouseArea
     anchors.fill: parent
     hoverEnabled: true
-    onClicked: root.clicked()
+    onClicked: {
+      if (root.focusable) root.forceActiveFocus()
+      root.clicked()
+    }
   }
 }
