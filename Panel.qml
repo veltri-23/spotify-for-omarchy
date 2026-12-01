@@ -29,6 +29,14 @@ Ui.Panel {
     }
     return null
   }
+  // The bar asks the open menu to give way whenever another bar menu opens,
+  // on any monitor. This one gives way only to a menu on its own monitor.
+  function closeForPopoutSwitch() {
+    if (!panel.yieldsToNewMenu()) return
+    popoutSwitchClosing = true
+    close()
+    Qt.callLater(function() { popoutSwitchClosing = false })
+  }
   readonly property bool playing: usingConnect ? !!connectState?.playing : !!player?.isPlaying
 
   function openSpotify(url = "") {
@@ -1013,7 +1021,7 @@ Ui.Panel {
     onTriggered: root.refreshConnect()
   }
 
-  Ui.KeyboardPanel {
+  SpotifyPanelWindow {
     id: panel
     anchorItem: button
     owner: root
